@@ -649,6 +649,161 @@ keyValue
 
 ###########################################################################################
 #
+# Main -> M.I.B. -> CarPlay -> Maps in VC -> Multi-Platform (VW/Audi/Skoda/SEAT - AA+CarPlay)
+#
+###########################################################################################
+screen mib_cluster_map maps_in_vc
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "Cluster Map VC (VW / Audi / Skoda / SEAT)"
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "Android Auto + CarPlay | MacsInSpace v1.2.15"
+    poll    0
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_status.sh"
+    label   "1. Status and compatibility check"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_install.sh"
+    label   "2. Install / Update cluster map (AA + CarPlay)"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_savelogs.sh"
+    label   "3. Save logs to SD (wireless / dongle debug)"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_uninstall.sh"
+    label   "4. Uninstall and restore original state"
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "___________________________________________________________________________"
+    poll    0
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/reboot.sh"
+    label   "Reboot unit"
+
+###########################################################################################
+#
+# Main -> M.I.B. -> CarPlay -> Maps in VC -> mib_cluster_map -> Options & Wireless
+#
+###########################################################################################
+screen mib_cluster_map_opts mib_cluster_map
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "Cluster Map Options, Wireless & Picture"
+    poll    0
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_map_off.sh"
+    label   "1. Cluster map OFF (for wireless AA adapter)"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_map_on.sh"
+    label   "2. Cluster map ON (needs reboot)"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_carplay_off.sh"
+    label   "3. CarPlay map OFF (stock CarPlay for wireless dongle)"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_carplay_on.sh"
+    label   "4. CarPlay map ON (needs reboot)"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_hw_on.sh"
+    label   "5. Hardware decoder ON (reconnect phone)"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_hw_off.sh"
+    label   "6. Hardware decoder OFF (reconnect phone)"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_fullframe_on.sh"
+    label   "7. Sharper map ON (needs reboot)"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_fullframe_off.sh"
+    label   "8. Sharper map OFF (needs reboot)"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_720p.sh"
+    label   "9. Sharpest map 720p (needs reboot)"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_1080p.sh"
+    label   "10. Sharpest map 1080p HW decoder (needs reboot)"
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "___________________________________________________________________________"
+    poll    0
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_fuel_status.sh"
+    label   "11. Fuel % overlay status"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_fuel_install.sh"
+    label   "12. Install fuel % overlay (needs reboot)"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_fuel_uninstall.sh"
+    label   "13. Uninstall fuel % overlay (needs reboot)"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_carplay_mirror.sh"
+    label   "14. CarPlay Wireless Mirror (SmartBox / generic dongles)"
+
+###########################################################################################
+#
+# Main -> M.I.B. -> CarPlay -> Maps in VC -> mib_cluster_map -> Porting & Views
+#
+###########################################################################################
+screen mib_cluster_map_supp mib_cluster_map
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "Cluster Map Porting, Diagnostics & Audi/SEAT Views"
+    poll    0
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_porting.sh"
+    label   "1. Collect files for porting (quick)"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_porting_full.sh"
+    label   "2. Collect files for porting with Java image (55 MB)"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_tbt.sh"
+    label   "3. Switch to turn-by-turn arrows only"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_hw_check.sh"
+    label   "4. Hardware decoder check"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_view_classic.sh"
+    label   "5. Cockpit view insets: Classic"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_view_large.sh"
+    label   "6. Cockpit view insets: Large"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_view_sport.sh"
+    label   "7. Cockpit view insets: Sport"
+
+###########################################################################################
+#
 # Main -> M.I.B. -> CarPlay -> AndroidAuto Dev
 #
 ###########################################################################################

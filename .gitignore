@@ -12,3 +12,6 @@ backup/MU*
 *.ifs
 .DS_Store
 
+
+# fuel-overlay build cache (Docker image, upstream clone)
+mod/carplay_maps_vc/fuel-overlay/.build/

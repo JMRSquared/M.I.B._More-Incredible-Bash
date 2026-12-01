@@ -15,3 +15,10 @@
 */mod/gem/* -text -diff
 *.jar -text -diff
 *.gca -text -diff
+*.so -text -diff
+*.h264 -text -diff
+*/mib-cluster-map/stream-player -text -diff
+*/mib-cluster-map/profile_check -text -diff
+*/mib-cluster-map/hwcheck/nvprobe -text -diff
+*/fuel-overlay/bin/stream-player -text -diff
+*/fuel-overlay/bin/vehlog-dash -text -diff

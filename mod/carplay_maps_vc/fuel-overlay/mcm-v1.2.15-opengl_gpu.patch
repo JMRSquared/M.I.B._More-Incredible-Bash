@@ -1,0 +1,103 @@
+diff --git a/player/opengl_gpu.cc b/player/opengl_gpu.cc
+index 5f167ca..3d793df 100644
+--- a/player/opengl_gpu.cc
++++ b/player/opengl_gpu.cc
+@@ -54,6 +54,22 @@ extern "C" {
+ #include <libavformat/avformat.h>
+ #include <libavutil/avutil.h>
+ #include <libavutil/cpu.h>
++
++/*
++ * M.I.B. cluster screens. The same source builds two programs:
++ *   stream-player  the CarPlay picture, fitted to the visible part of the
++ *                  cockpit window (carplay_fit.h), nothing drawn over it;
++ *   vehlog-dash    (-DVEHLOG_DASH) the vehicle screen (vehlog_dash.h), no
++ *                  network and no video decoder.
++ * cluster_screen.sh runs at most one of them; they also share the instance lock.
++ */
++#include "carplay_fit.h"
++#ifdef VEHLOG_DASH
++#include "vehlog_dash.h"
++static const bool kVehlogDash = true;
++#else
++static const bool kVehlogDash = false;
++#endif
+ }
+ 
+ // ---------------- Configuration & Performance Knobs ----------------
+@@ -651,8 +667,10 @@ static void* context_check_thread(void* arg) {
+             pthread_mutex_lock(&g_switchLock);
+             bool closed = g_switchClosed;
+             pthread_mutex_unlock(&g_switchLock);
+-            /* At most ten times a session: never fight the unit in a loop. */
+-            if (g_reassert && !closed && g_ctxReasserts < 10u) {
++            /* At most ten times a session: never fight the unit in a loop.
++             * The vehicle screen is only running while the driver chose it,
++             * so it always takes the cockpit window back. */
++            if ((g_reassert || kVehlogDash) && !closed && (g_ctxReasserts < 10u || kVehlogDash)) {
+                 ++g_ctxReasserts;
+                 dmdt_pair(g_dmdtShow, g_dmdtSelect, "cluster switched to the player again (GAL_PLAYER_REASSERT)");
+                 g_ctxNextUs = now_us() + 5000000ULL;
+@@ -673,7 +691,7 @@ static void context_check_tick(uint64_t nowUs) {
+     if (nowUs < g_ctxNextUs) return;
+     if (g_ctxThreadStarted) pthread_join(g_ctxThread, NULL);
+     g_ctxThreadStarted = false;
+-    g_ctxNextUs = nowUs + 60000000ULL;
++    g_ctxNextUs = nowUs + (kVehlogDash ? 3000000ULL : 60000000ULL);
+     g_ctxBusy = true;
+     if (pthread_create(&g_ctxThread, NULL, context_check_thread, NULL) == 0) g_ctxThreadStarted = true;
+     else g_ctxBusy = false;
+@@ -2591,6 +2609,12 @@ int main(int argc, char* argv[]) {
+         return 0;
+     }
+     load_player_config();
++#ifdef VEHLOG_DASH
++    /* No stream: software GL only, the window at its own size. */
++    g_hwDecoder = false;
++    g_streamFrameWidth = 800;
++    g_streamFrameHeight = 480;
++#endif
+     hd_step_consume();
+     apply_player_priority();
+ 
+@@ -2882,6 +2906,32 @@ int main(int argc, char* argv[]) {
+ #endif
+ 
+     InitGL();
++#ifdef VEHLOG_DASH
++    {
++        LOG("vehlog-dash: drawing the vehicle screen in the %dx%d window", windowWidth, windowHeight);
++        request_display_switch();
++        while (g_running) {
++            uint64_t t = now_us();
++            vdash_draw(windowWidth, windowHeight, t);
++#ifdef __QNX__
++            if (!eglSwapBuffers(eglDisplay, eglSurface)) LOGE("vehlog-dash: eglSwapBuffers failed");
++#endif
++            context_check_tick(t);
++            usleep(500000);
++        }
++        /* Put the stock Kombi map back, as the CarPlay player does. */
++        execute_final_commands();
++#ifdef __QNX__
++        eglMakeCurrent(eglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++        if (eglSurface != EGL_NO_SURFACE) eglDestroySurface(eglDisplay, eglSurface);
++        if (eglContext != EGL_NO_CONTEXT) eglDestroyContext(eglDisplay, eglContext);
++        eglTerminate(eglDisplay);
++        if (g_displayInitHandle) dlclose(g_displayInitHandle);
++#endif
++        LOG("vehlog-dash terminated cleanly");
++        return 0;
++    }
++#endif
+     splash_init();
+     ack_connect();
+ 
+@@ -3031,6 +3081,7 @@ int main(int argc, char* argv[]) {
+                         glUniform4f(g_matrixLoc, 1.402f, 0.34414f, 0.71414f, 1.772f);
+                 }
+ 
++                carplay_fit_adjust_quad(w, h, windowWidth, windowHeight, fittedVertices, croppedTexCoords, now_us());
+                 glVertexAttribPointer(g_posAttr, 3, GL_FLOAT, GL_FALSE, 0, fittedVertices);
+                 glVertexAttribPointer(g_texAttr, 2, GL_FLOAT, GL_FALSE, 0, croppedTexCoords);
+                 glEnableVertexAttribArray(g_posAttr);
