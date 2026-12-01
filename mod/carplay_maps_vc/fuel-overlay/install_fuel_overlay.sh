@@ -1,7 +1,9 @@
 #!/bin/sh
-# M.I.B. GEM installer for the cockpit screens: the CarPlay player
-# (stream-player), the vehicle screen (vehlog-dash), the screen supervisor
-# (cluster_screen.sh, started from lsd.sh) and VEHLOG.jar.
+# M.I.B. GEM installer for the cockpit screens: the instrument menu on the
+# steering-wheel roller (vehlog-dash, pages from instruments.conf), the CarPlay
+# player (stream-player), the screen supervisor (cluster_screen.sh, started
+# from lsd.sh) and VEHLOG.jar. The instrument menu works with or without the
+# CarPlay cockpit (GEM entry 14).
 # Usage: install_fuel_overlay.sh {status|install|uninstall}
 
 MODE="${1:-status}"
@@ -32,6 +34,7 @@ if [ -z "$OV" ]; then
 fi
 
 PERSIST_CONF=/mnt/persist/fueloverlay.conf
+PERSIST_PAGES=/mnt/persist/instruments.conf
 PLAYER=/mnt/app/navigation/stream-player
 PLAYER_BAK=/mnt/app/navigation/stream-player.orig-clustermap
 DASH=/mnt/app/navigation/vehlog-dash
@@ -47,9 +50,20 @@ show_status() {
     echo "Package: $OV"
     if [ -r "$PERSIST_CONF" ]; then
         echo "Config: installed ($PERSIST_CONF)"
-        grep -E '^(screen_at_start|mirror_layout|large_rect|sport_rect|classic_rect)=' "$PERSIST_CONF" 2>/dev/null | sed 's/^/  /'
+        grep -E '^(mirror_layout|large_rect|sport_rect|classic_rect)=' "$PERSIST_CONF" 2>/dev/null | sed 's/^/  /'
     else
         echo "Config: not installed"
+    fi
+    if [ -r "$PERSIST_PAGES" ]; then
+        echo "Instrument pages ($PERSIST_PAGES):"
+        grep -v '^[ 	]*#' "$PERSIST_PAGES" 2>/dev/null | grep '|' | sed 's/^/  /'
+    else
+        echo "Instrument pages: not installed"
+    fi
+    if [ -r /tmp/clustermap_menu_ok ]; then
+        echo "Instrument menu: ready (roller)"
+    else
+        echo "Instrument menu: not running"
     fi
     if [ -f "$PLAYER_BAK" ]; then
         echo "Overlay stream-player: installed (original backed up)"
@@ -57,9 +71,9 @@ show_status() {
         echo "Overlay stream-player: not installed"
     fi
     if [ -f "$DASH" ] && [ -f "$SCREEN" ]; then
-        echo "Vehicle screen: installed ($DASH, $SCREEN)"
+        echo "Instrument menu programs: installed ($DASH, $SCREEN)"
     else
-        echo "Vehicle screen: not installed"
+        echo "Instrument menu programs: not installed"
     fi
     if grep -q '#MIB_CLUSTER_SCREEN' "$LSD" 2>/dev/null; then
         echo "Screen supervisor: started from lsd.sh"
@@ -80,12 +94,16 @@ show_status() {
 }
 
 do_install() {
-    echo "Installing the cockpit screens (vehicle screen, car map, CarPlay)..."
+    echo "Installing the cockpit screens (instrument menu on the roller, car map, CarPlay)..."
     cp "$OV/fueloverlay.conf" "$PERSIST_CONF" 2>/dev/null || {
         echo "FAIL: could not write $PERSIST_CONF"
         return 1
     }
     echo "Installed config: $PERSIST_CONF"
+    if [ -s "$OV/instruments.conf" ]; then
+        cp "$OV/instruments.conf" "$PERSIST_PAGES" 2>/dev/null && echo "Installed instrument pages: $PERSIST_PAGES" ||
+            echo "WARNING: could not write $PERSIST_PAGES; the menu shows the battery page only"
+    fi
 
     BUILT_PLAYER="$OV/bin/stream-player"
     BUILT_JAR="$OV/bin/VEHLOG.jar"
@@ -175,13 +193,14 @@ do_install() {
     sync 2>/dev/null || true
     mount -ur /mnt/app 2>/dev/null
     echo "FUEL_OVERLAY_INSTALL_OK"
+    echo "After the reboot: turn the steering-wheel roller on the cockpit map to open the instrument menu."
     echo "Hold the power button for 10 seconds to reboot the unit."
     return 0
 }
 
 do_uninstall() {
     echo "Uninstalling the cockpit screens..."
-    rm -f "$PERSIST_CONF" 2>/dev/null
+    rm -f "$PERSIST_CONF" "$PERSIST_PAGES" 2>/dev/null
     mount -uw /mnt/app 2>/dev/null || { echo "FAIL: could not remount /mnt/app writable"; return 1; }
     if [ -f "$PLAYER_BAK" ]; then
         mv "$PLAYER_BAK" "$PLAYER" && echo "Restored original stream-player"

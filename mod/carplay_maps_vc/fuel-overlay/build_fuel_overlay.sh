@@ -6,6 +6,7 @@
 # Usage:
 #   ./build_fuel_overlay.sh player              # requires docker + qnx65-armv7-toolchain:8.5
 #   ./build_fuel_overlay.sh vehlog /path/to/lsd.jar  # requires JDK 8 (javac -source 1.2 -target 1.2)
+#   ./build_fuel_overlay.sh carplay             # libcarplay_hybrid.so + libcarplay_mirror.so (docker)
 #   ./build_fuel_overlay.sh test                # runs host C++ unit tests with g++
 set -euo pipefail
 
@@ -19,7 +20,7 @@ cmd="${1:-help}"
 case "$cmd" in
   test)
     g++ -std=c++11 -Wall -Wextra -o "$WORK/cluster_test" "$HERE/test/cluster_test.cc"
-    "$WORK/cluster_test"
+    (cd "$HERE" && "$WORK/cluster_test")
     ;;
   player)
     if ! docker info >/dev/null 2>&1; then
@@ -54,6 +55,33 @@ case "$cmd" in
     echo "Built: $OUT/vehlog-dash"
     echo "Built: $OUT/stream-player"
     ;;
+  carplay)
+    # libcarplay_hybrid.so: upstream's cockpit-map hook (harman-f, the same
+    # sources and flags as upstream's libcarplay_cluster.so) plus the
+    # main-screen mirror, in one library for dio_manager's single preload.
+    # A wired iPhone opens the cockpit stream; behind a dongle only the
+    # mirror has a picture. libcarplay_mirror.so is the mirror alone.
+    [ -d "$WORK/mib-cluster-map" ] || git clone --depth 1 --branch v1.2.15 https://github.com/MacsInSpace/mib-cluster-map.git "$WORK/mib-cluster-map"
+    MCM="$WORK/mib-cluster-map"
+    CP="$HERE/../mib-cluster-map/carplay"
+    cp "$CP/carplay_mirror.c" "$MCM/carplay/carplay_mirror.c"
+    docker run --rm --platform=linux/amd64 -v "$MCM":/work -w /work qnx65-armv7-toolchain:8.5 bash -c '
+      export PATH=/opt/qnx650/host/linux/x86/usr/bin:$PATH QNX_HOST=/opt/qnx650/host/linux/x86 QNX_TARGET=/opt/qnx650/target/qnx6
+      P=arm-unknown-nto-qnx6.5.0eabi; set -e
+      A=thirdparty/mhi2_altscreen_carplay
+      $P-gcc -shared -fPIC -mfloat-abi=softfp -O2 -std=gnu99 -Wall -Wextra -I$A/include -DCARPLAY_MIRROR_HYBRID \
+          $A/libaltscreen111_gen2.c $A/src/alt111_profile.c $A/src/alt111_control.c \
+          $A/src/alt111_video.c $A/src/alt111_resync.c carplay/carplay_launcher.c carplay/carplay_mirror.c \
+          -Wl,-soname,libcarplay_hybrid.so -lsocket -o build/libcarplay_hybrid.so
+      $P-gcc -shared -fPIC -mfloat-abi=softfp -O2 -std=gnu99 -Wall -Wextra carplay/carplay_mirror.c \
+          -Wl,-soname,libcarplay_mirror.so -lsocket -o build/libcarplay_mirror.so
+      $P-strip --strip-debug build/libcarplay_hybrid.so build/libcarplay_mirror.so
+      echo "--- hybrid exports NvSS:"; $P-nm -D --defined-only build/libcarplay_hybrid.so | grep NvSS
+      $P-readelf -d build/libcarplay_hybrid.so | grep -E "NEEDED|SONAME"'
+    cp "$MCM/build/libcarplay_hybrid.so" "$MCM/build/libcarplay_mirror.so" "$CP/"
+    echo "Built: $CP/libcarplay_hybrid.so"
+    echo "Built: $CP/libcarplay_mirror.so"
+    ;;
   vehlog)
     LSD_JAR="${2:-}"
     if [ -z "$LSD_JAR" ] || [ ! -s "$LSD_JAR" ]; then
@@ -69,6 +97,7 @@ case "$cmd" in
     cp "$HERE/vehlog/StreetBlank.java" "$VL/src/local/vehlog/StreetBlank.java"
     cp "$HERE/vehlog/VehLog.java" "$VL/src/local/vehlog/VehLog.java"
     cp "$HERE/vehlog/TelemetryExtra.java" "$VL/src/local/vehlog/TelemetryExtra.java"
+    cp "$HERE/vehlog/ScrollPeek.java" "$VL/src/local/vehlog/ScrollPeek.java"
     cp "$HERE/vehlog/keep_kombi.java" "$VL/build_tools/keep_kombi.java"
     cp "$HERE/vehlog/keep_vehicle.java" "$VL/build_tools/keep_vehicle.java"
     (
@@ -86,7 +115,7 @@ case "$cmd" in
     echo "Built: $OUT/VEHLOG.jar"
     ;;
   *)
-    echo "Usage: $0 {test | player | vehlog /path/to/lsd.jar}"
+    echo "Usage: $0 {test | player | carplay | vehlog /path/to/lsd.jar}"
     exit 1
     ;;
 esac

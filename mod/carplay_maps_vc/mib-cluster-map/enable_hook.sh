@@ -534,8 +534,18 @@ elif [ "$CP_CONF_VAL" = mirror ]; then
     CARPLAY=1
     CARPLAY_MIRROR=1
 fi
+# Mirror mode is the fallback for wireless dongles. Where this unit's CarPlay
+# library is one the cockpit-map hook knows, libcarplay_hybrid.so is used: the
+# hook offers the iPhone the cockpit screen (a wired iPhone opens it and gets
+# the real map) and the mirror serves the main screen for dongles, which never
+# open it. cluster_screen.sh picks which one the cockpit shows.
+CARPLAY_HYBRID=0
 if [ "$CARPLAY_MIRROR" -eq 1 ]; then
     CARPLAY_PRELOAD=/mnt/app/eso/lib/gal_dualscreen/libcarplay_mirror.so
+    if [ "$AIRPLAY_ALLOWED" -eq 1 ] && [ -r "$CARD_ROOT/carplay/libcarplay_hybrid.so" ]; then
+        CARPLAY_HYBRID=1
+        CARPLAY_PRELOAD=/mnt/app/eso/lib/gal_dualscreen/libcarplay_hybrid.so
+    fi
 fi
 
 # The settings owners have tested, by make (unit_make above): the cockpit
@@ -859,22 +869,28 @@ CARPLAY_WHY=
 if [ "$CARPLAY" -eq 0 ]; then
     CARPLAY_WHY="turned off (--no-carplay or CLUSTERMAP_CARPLAY=0)"
 elif [ "$CARPLAY_MIRROR" -eq 1 ]; then
-    if [ ! -r "$CARD_ROOT/carplay/libcarplay_mirror.so" ] || [ ! -r "$CARD_ROOT/carplay/carplay_cluster.sh" ]; then
-        CARPLAY_WHY="libcarplay_mirror.so or carplay_cluster.sh not in this package"
+    CP_LIB=libcarplay_mirror.so
+    [ "$CARPLAY_HYBRID" -eq 1 ] && CP_LIB=libcarplay_hybrid.so
+    if [ ! -r "$CARD_ROOT/carplay/$CP_LIB" ] || [ ! -r "$CARD_ROOT/carplay/carplay_cluster.sh" ]; then
+        CARPLAY_WHY="$CP_LIB or carplay_cluster.sh not in this package"
     elif [ -d "$APP_MOUNT/carplaymaps" ] || grep -q carplaymaps "$APP_MOUNT/eso/bin/apps/dio_manager" 2>/dev/null; then
         CARPLAY_WHY="CarPlay Maps VC is installed; uninstall it first to use this one"
     else
-        cp "$CARD_ROOT/carplay/libcarplay_mirror.so" "$PRELOAD_WRITE_DIR/libcarplay_mirror.so.new" && \
+        cp "$CARD_ROOT/carplay/$CP_LIB" "$PRELOAD_WRITE_DIR/$CP_LIB.new" && \
             cp "$CARD_ROOT/carplay/carplay_cluster.sh" "$PRELOAD_WRITE_DIR/carplay_cluster.sh" && \
-            [ "`wc -c < $CARD_ROOT/carplay/libcarplay_mirror.so`" = "`wc -c < $PRELOAD_WRITE_DIR/libcarplay_mirror.so.new`" ] && \
-            chmod 755 "$PRELOAD_WRITE_DIR/libcarplay_mirror.so.new" "$PRELOAD_WRITE_DIR/carplay_cluster.sh" && \
-            mv "$PRELOAD_WRITE_DIR/libcarplay_mirror.so.new" "$PRELOAD_WRITE_DIR/libcarplay_mirror.so" && CARPLAY_OK=1
+            [ "`wc -c < $CARD_ROOT/carplay/$CP_LIB`" = "`wc -c < $PRELOAD_WRITE_DIR/$CP_LIB.new`" ] && \
+            chmod 755 "$PRELOAD_WRITE_DIR/$CP_LIB.new" "$PRELOAD_WRITE_DIR/carplay_cluster.sh" && \
+            mv "$PRELOAD_WRITE_DIR/$CP_LIB.new" "$PRELOAD_WRITE_DIR/$CP_LIB" && CARPLAY_OK=1
         if [ "$CARPLAY_OK" -eq 1 ]; then
-            echo "Installed CarPlay Wireless Mirror (libcarplay_mirror.so) to: $PRELOAD_WRITE_DIR"
-            echo "CarPlay mirror: stock /info preserved for SmartBox and generic wireless dongles."
+            echo "Installed CarPlay ($CP_LIB) to: $PRELOAD_WRITE_DIR"
+            if [ "$CARPLAY_HYBRID" -eq 1 ]; then
+                echo "CarPlay: wired iPhone gets the cockpit map; a wireless dongle gets the main-screen mirror."
+            else
+                echo "CarPlay mirror only: this unit's CarPlay library ($AIRPLAY_NOW bytes) is not one the cockpit-map hook knows."
+            fi
         else
-            rm -f "$PRELOAD_WRITE_DIR/libcarplay_mirror.so.new"
-            CARPLAY_WHY="copying libcarplay_mirror.so failed"
+            rm -f "$PRELOAD_WRITE_DIR/$CP_LIB.new"
+            CARPLAY_WHY="copying $CP_LIB failed"
         fi
     fi
 elif [ ! -r "$CARD_ROOT/carplay/libcarplay_cluster.so" ] || [ ! -r "$CARD_ROOT/carplay/carplay_cluster.sh" ]; then
@@ -1258,7 +1274,7 @@ grep -q "LD_PRELOAD=$PRELOAD_SO_ALIAS" "$TEMP" || {
 # always come and go together. CarPlay is asked for the cluster map
 # window's size, read above, so its stream fills the player's window.
 if [ "$CARPLAY_OK" -eq 1 ]; then
-    if [ "$CARPLAY_MIRROR" -eq 1 ]; then
+    if [ "$CARPLAY_MIRROR" -eq 1 ] && [ "$CARPLAY_HYBRID" -eq 0 ]; then
         CP_INJECTION="\"LD_PRELOAD=$CARPLAY_PRELOAD\", "
         CP_ADDED=1
     else

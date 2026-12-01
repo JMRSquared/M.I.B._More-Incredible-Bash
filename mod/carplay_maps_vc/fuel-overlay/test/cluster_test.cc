@@ -2,6 +2,8 @@
 #define CLUSTER_VIEW_CONF_PATH "/tmp/test_cluster_fueloverlay.conf"
 #define CLUSTER_VIEW_PATH      "/tmp/test_cluster_view"
 #define VDASH_TELEMETRY_PATH   "/tmp/test_cluster_telemetry"
+#define VDASH_PAGES_TEST       "/tmp/test_cluster_pages"
+#define VDASH_PEEK_TEST        "/tmp/test_cluster_peek"
 
 #include "../src/carplay_fit.h"
 #include "../src/vehlog_dash.h"
@@ -59,41 +61,83 @@ int main() {
     assert(w.rect[CLUSTER_VIEW_LARGE].left == 300 && w.rect[CLUSTER_VIEW_LARGE].bottom == 390);
     assert(w.rect[CLUSTER_VIEW_CLASSIC].left == 480);
 
-    /* 4. Raw candidate values: numbers as sent, "na" and missing keys stay unknown. */
+    /* 4. Pages come from instruments.conf: comments and bad lines ignored, order kept. */
     VdashState s;
     vdash_init(&s);
-    long ctr = -1;
-    assert(vdash_parse_line("f1=19 f2=0 f3=na o1_x10=612 o2=51 c1_x10=-5 batt_v10=124 ctr=7\n", &s, &ctr) == 1);
-    assert(ctr == 7);
-    char buf[16];
-    vdash_format(&s, 0, buf, sizeof(buf)); assert(strcmp(buf, "19") == 0);
-    vdash_format(&s, 1, buf, sizeof(buf)); assert(strcmp(buf, "0") == 0);
-    vdash_format(&s, 2, buf, sizeof(buf)); assert(strcmp(buf, "-") == 0);
-    vdash_format(&s, 3, buf, sizeof(buf)); assert(strcmp(buf, "-") == 0);
-    vdash_format(&s, 4, buf, sizeof(buf)); assert(strcmp(buf, "61.2") == 0);
-    vdash_format(&s, 5, buf, sizeof(buf)); assert(strcmp(buf, "51") == 0);
-    vdash_format(&s, 6, buf, sizeof(buf)); assert(strcmp(buf, "-") == 0);
-    vdash_format(&s, 7, buf, sizeof(buf)); assert(strcmp(buf, "-0.5") == 0);
-    vdash_format(&s, 8, buf, sizeof(buf)); assert(strcmp(buf, "12.4") == 0);
-    assert(vdash_parse_line("f1=19\n", &s, &ctr) == 0);
+    vdash_load_pages(&s, "instruments.conf");
+    assert(s.page_count == 9 && s.reverse == 0);
+    assert(strcmp(s.pages[0].label, "FUEL 1") == 0 && strcmp(s.pages[0].key, "f1") == 0);
+    assert(s.pages[0].decimals == 0 && s.pages[0].unit[0] == '\0');
+    assert(strcmp(s.pages[4].key, "o1_x10") == 0 && s.pages[4].decimals == 1);
+    assert(strcmp(s.pages[8].label, "BATTERY") == 0 && strcmp(s.pages[8].unit, "V") == 0);
+    write_file(VDASH_PAGES_TEST, "# c\nreverse=1\nA|k1|2|BAR\nno key here\n|k2|0|\nB | k 3 | 0 |\n  C|k4\n");
+    VdashState r;
+    vdash_init(&r);
+    vdash_load_pages(&r, VDASH_PAGES_TEST);
+    assert(r.page_count == 2 && r.reverse == 1);
+    assert(strcmp(r.pages[1].label, "C") == 0 && strcmp(r.pages[1].key, "k4") == 0);
+    vdash_init(&r);
+    vdash_load_pages(&r, "/nonexistent/instruments.conf");
+    assert(r.page_count == 1 && strcmp(r.pages[0].key, "batt_v10") == 0);
 
-    /* 5. Stale telemetry (VehLog stopped) turns every value into "-". */
+    /* 5. Raw values as sent, divided by 10^decimals; "na", missing keys and unknown keys are "-". */
+    long ctr = -1;
+    assert(vdash_parse_line("f1=19 f2=0 f3=na o1_x10=612 o2=51 c1_x10=-5 batt_v10=124 rpm=850 ctr=7\n", &s, &ctr) == 1);
+    assert(ctr == 7);
+    const char* want[9] = { "19", "0", "-", "-", "61.2", "51", "-", "-0.5", "12.4" };
+    char buf[24];
+    for (int i = 0; i < 9; i++) {
+        int known = vdash_format_page(&s, i, buf, sizeof(buf));
+        assert(strcmp(buf, want[i]) == 0);
+        assert(known == (strcmp(want[i], "-") != 0));
+    }
+    assert(vdash_parse_line("f1=19\n", &s, &ctr) == 0);
+    vdash_init(&r);
+    vdash_load_pages_text(&r, "X|v|2|\nY|missing|0|\n");
+    assert(vdash_parse_line("v=-1234 ctr=1\n", &r, &ctr) == 1);
+    vdash_format_page(&r, 0, buf, sizeof(buf)); assert(strcmp(buf, "-12.34") == 0);
+    vdash_format_page(&r, 1, buf, sizeof(buf)); assert(strcmp(buf, "-") == 0);
+
+    /* 6. Stale telemetry (VehLog stopped) turns every value into "-". */
     write_file(VDASH_TELEMETRY_PATH, "f1=19 ctr=1\n");
     VdashState t;
     vdash_init(&t);
+    vdash_load_pages_text(&t, "F|f1|0|\n");
     vdash_poll(&t, 1000000ULL);
-    assert(t.known[0] == 1);
+    assert(vdash_format_page(&t, 0, buf, sizeof(buf)) == 1);
     vdash_poll(&t, 12000000ULL);
-    assert(t.known[0] == 0);
+    assert(vdash_format_page(&t, 0, buf, sizeof(buf)) == 0 && strcmp(buf, "-") == 0);
 
-    /* 6. Every cell fits inside the visible part in both measured views. */
-    int cols, rows, cw, ch;
-    int sc = vdash_layout(733, 308, &cols, &rows, &cw, &ch);
-    assert(cols * rows >= VDASH_COUNT);
-    assert(14 + 8 + 7 * sc <= ch && 6 * 6 * sc <= cw);
-    sc = vdash_layout(487, 306, &cols, &rows, &cw, &ch);
-    assert(14 + 8 + 7 * sc <= ch && 6 * 6 * sc <= cw);
-    for (int i = 0; i < VDASH_COUNT; i++) assert(vdash_text_w(kVdashItems[i].label, 2) <= 733 / 3 - 8);
+    /* 7. The roller position picks the page, wrapping both ways; reverse=1 turns it round. */
+    write_file(VDASH_PEEK_TEST, "12 0\n");
+    vdash_poll_peek(&s, VDASH_PEEK_TEST); assert(vdash_page_index(&s) == 0);
+    write_file(VDASH_PEEK_TEST, "13 10\n");
+    vdash_poll_peek(&s, VDASH_PEEK_TEST); assert(vdash_page_index(&s) == 1);
+    write_file(VDASH_PEEK_TEST, "14 -1\n");
+    vdash_poll_peek(&s, VDASH_PEEK_TEST); assert(vdash_page_index(&s) == 8);
+    write_file(VDASH_PEEK_TEST, "garbage\n");
+    vdash_poll_peek(&s, VDASH_PEEK_TEST); assert(vdash_page_index(&s) == 8);
+    s.reverse = 1; assert(vdash_page_index(&s) == 1); s.reverse = 0;
+
+    /* 8. Label, value, unit and page dots fit inside each visible part, for long values too. */
+    const int areas[3][2] = { { 733, 308 }, { 487, 306 }, { 480, 300 } };
+    const char* values[4] = { "-", "12.4", "-1234.5", "123456" };
+    static uint8_t img[733 * 308 * 4];
+    for (int a = 0; a < 3; a++) {
+        int w = areas[a][0], h = areas[a][1];
+        for (int v = 0; v < 4; v++) {
+            VdashLayout L = vdash_layout_page(w, h, "COOLANT 1", values[v], "V", 24);
+            assert(L.value_x >= 0 && L.unit_x + vdash_text_w("V", L.unit_scale) <= w);
+            assert(L.label_y + 7 * L.label_scale < L.value_y);
+            assert(L.value_y + 7 * L.value_scale < L.dots_y);
+            assert(L.dots_x >= 0 && L.dots_y + L.dot_size <= h);
+            assert(L.value_scale >= 4);
+        }
+        s.peek_pos = a;
+        vdash_render(&s, img, w, h);
+    }
+    VdashLayout big = vdash_layout_page(733, 308, "BATTERY", "12.4", "V", 9);
+    assert(big.value_scale >= 12);
 
     unlink(CLUSTER_VIEW_CONF_PATH);
     unlink(CLUSTER_VIEW_PATH);

@@ -11,7 +11,7 @@ index 5f167ca..3d793df 100644
 + * M.I.B. cluster screens. The same source builds two programs:
 + *   stream-player  the CarPlay picture, fitted to the visible part of the
 + *                  cockpit window (carplay_fit.h), nothing drawn over it;
-+ *   vehlog-dash    (-DVEHLOG_DASH) the vehicle screen (vehlog_dash.h), no
++ *   vehlog-dash    (-DVEHLOG_DASH) the instrument menu (vehlog_dash.h), no
 + *                  network and no video decoder.
 + * cluster_screen.sh runs at most one of them; they also share the instance lock.
 + */
@@ -66,16 +66,16 @@ index 5f167ca..3d793df 100644
      InitGL();
 +#ifdef VEHLOG_DASH
 +    {
-+        LOG("vehlog-dash: drawing the vehicle screen in the %dx%d window", windowWidth, windowHeight);
++        LOG("vehlog-dash: drawing the instrument menu in the %dx%d window", windowWidth, windowHeight);
 +        request_display_switch();
 +        while (g_running) {
 +            uint64_t t = now_us();
-+            vdash_draw(windowWidth, windowHeight, t);
++            int drew = vdash_draw(windowWidth, windowHeight, t); (void)drew;
 +#ifdef __QNX__
-+            if (!eglSwapBuffers(eglDisplay, eglSurface)) LOGE("vehlog-dash: eglSwapBuffers failed");
++            if (drew && !eglSwapBuffers(eglDisplay, eglSurface)) LOGE("vehlog-dash: eglSwapBuffers failed");
 +#endif
 +            context_check_tick(t);
-+            usleep(500000);
++            usleep(100000);
 +        }
 +        /* Put the stock Kombi map back, as the CarPlay player does. */
 +        execute_final_commands();

@@ -1,6 +1,6 @@
 #!/bin/sh
 . "`dirname "$0"`/common.sh"
-echo "Phone map on the digital cluster: CarPlay Wireless Mirror mode (SmartBox / generic dongles)"
+echo "Phone map on the digital cluster: CarPlay cockpit (wired: CarPlay cockpit map, wireless dongle: main-screen mirror)"
 CONF="$PKG/gal_dualscreen.conf"
 if [ ! -r "$CONF" ]; then
     echo "FAIL: $CONF not found."
@@ -18,7 +18,9 @@ if [ $RC -eq 0 ]; then
         echo "Installing the cockpit screens (vehicle screen, car map, CarPlay)..."
         sh "$VOLUME/mod/carplay_maps_vc/fuel-overlay/install_fuel_overlay.sh" install || true
     fi
-    echo "CarPlay Wireless Mirror mode installed. Hold OK on the steering wheel to switch: vehicle screen, car map, CarPlay."
+    echo "CarPlay cockpit installed. A wired iPhone shows its cockpit map; through a wireless dongle the main screen is mirrored."
+    echo "Hold OK on the steering wheel to switch between the car map and CarPlay."
+    echo "Turn the steering-wheel roller to see the vehicle screen for 5 seconds."
     echo "Hold the power button for 10 seconds to reboot the unit."
 else
     echo "CLUSTERMAP_CARPLAY_MIRROR_FAILED (code $RC)."

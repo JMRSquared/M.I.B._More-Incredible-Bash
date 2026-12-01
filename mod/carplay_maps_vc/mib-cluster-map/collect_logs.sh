@@ -141,8 +141,10 @@ cp /tmp/carplay_cluster.log /tmp/stream-player-carplay.log /tmp/altscreen111.log
 grep -n -e dio_manager -e libcarplay -e ALTSCREEN111 /mnt/system/etc/eso/production/smartphone_integrator.json > $OUT/carplay/config_lines.txt 2>&1
 grep -n carplay0 /mnt/system/etc/pf*.conf > $OUT/carplay/firewall_lines.txt 2>&1
 cp /tmp/carplay_mirror.log $OUT/carplay/carplay_mirror.log 2>/dev/null || true
+cp /tmp/mibr-carplay110.state /tmp/clustermap_peek $OUT/carplay/ 2>/dev/null || true
 cp /mnt/persist/vehlog_catalog.txt $OUT/carplay/vehlog_catalog.txt 2>/dev/null || true
 cp /mnt/persist/vehlog.log $OUT/carplay/vehlog.log 2>/dev/null || true
+cp /mnt/persist/vehlog.log.old $OUT/carplay/vehlog.log.old 2>/dev/null || true
 cp /tmp/vehlog_telemetry $OUT/carplay/vehlog_telemetry.txt 2>/dev/null || true
 cp /mnt/persist/vehlog_listen.txt $OUT/carplay/vehlog_listen.txt 2>/dev/null || true
 cp /tmp/vehlog-dash.log $OUT/carplay/vehlog-dash.log 2>/dev/null || true

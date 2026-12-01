@@ -31,8 +31,21 @@
 #include <sys/types.h>
 #include <unistd.h>
 
+/*
+ * CARPLAY_MIRROR_HYBRID: linked into libcarplay_hybrid.so beside harman-f's
+ * cluster-stream hook. That hook owns port 19820 and mibr-carplay111.state
+ * (the iPhone's own cockpit map, which a wired iPhone opens), and its launcher
+ * starts carplay_cluster.sh. The mirror then only serves the main screen on
+ * its own port and state file; cluster_screen.sh shows it when no cockpit
+ * stream comes, which is the case behind a wireless dongle.
+ */
+#ifdef CARPLAY_MIRROR_HYBRID
+#define MIRROR_PORT       19823
+#define MIRROR_STATE_PATH "/tmp/mibr-carplay110.state"
+#else
 #define MIRROR_PORT       19820
 #define MIRROR_STATE_PATH "/tmp/mibr-carplay111.state"
+#endif
 #define MIRROR_LOG_PATH   "/tmp/carplay_mirror.log"
 #define CLUSTER_SCRIPT    "/mnt/app/eso/lib/gal_dualscreen/carplay_cluster.sh"
 
@@ -171,11 +184,15 @@ static void* tcp_server_thread(void* arg) {
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 
     if (bind(srv, (struct sockaddr*)&addr, sizeof(addr)) < 0 || listen(srv, 2) < 0) {
-        mirror_log("bind/listen on 127.0.0.1:19820 failed");
+        mirror_log("bind/listen on the mirror port failed");
         close(srv);
         return NULL;
     }
-    mirror_log("listening on 127.0.0.1:19820");
+    {
+        char msg[64];
+        snprintf(msg, sizeof(msg), "listening on 127.0.0.1:%d", MIRROR_PORT);
+        mirror_log(msg);
+    }
 
     uint8_t* local_buf = (uint8_t*)malloc(MAX_FRAME_BYTES);
     if (!local_buf) {
@@ -245,6 +262,7 @@ static void* tcp_server_thread(void* arg) {
     return NULL;
 }
 
+#ifndef CARPLAY_MIRROR_HYBRID
 static void launch_supervisor(void) {
     pid_t owner = getpid();
     pid_t pid = fork();
@@ -263,6 +281,7 @@ static void launch_supervisor(void) {
         _exit(127);
     }
 }
+#endif
 
 __attribute__((constructor))
 static void carplay_mirror_init(void) {
@@ -284,7 +303,11 @@ static void carplay_mirror_init(void) {
 
     signal(SIGPIPE, SIG_IGN);
     write_state("idle");
+#ifdef CARPLAY_MIRROR_HYBRID
+    mirror_log("initialized in dio_manager (hybrid: main-screen mirror beside the cockpit-map hook)");
+#else
     mirror_log("initialized in dio_manager (stock /info, stream 110 NvSS mirror)");
+#endif
 
     for (int i = 0; i < RING_SLOTS; i++) {
         g_ring[i].buf = (uint8_t*)malloc(MAX_FRAME_BYTES);
@@ -296,7 +319,9 @@ static void carplay_mirror_init(void) {
     if (pthread_create(&th, NULL, tcp_server_thread, NULL) == 0) {
         pthread_detach(th);
     }
+#ifndef CARPLAY_MIRROR_HYBRID
     launch_supervisor();
+#endif
 }
 
 int NvSSVideoDecode(void* handle, const struct NvssInput* input, int flags) {

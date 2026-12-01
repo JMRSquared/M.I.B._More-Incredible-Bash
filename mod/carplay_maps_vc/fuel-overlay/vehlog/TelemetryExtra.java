@@ -13,7 +13,9 @@ import org.osgi.framework.ServiceReference;
 
 /**
  * Subscribes to DSIPowerManagement (power state + clamp signal + BEM) and
- * DSIKeyPanel (steering-wheel OK long press cycles the cockpit screen).
+ * DSIKeyPanel (steering-wheel OK long press switches the cockpit between the
+ * car's map and CarPlay; the vehicle screen only shows on a roller turn, see
+ * ScrollPeek).
  * Uses java.lang.reflect.Proxy so it stays firmware-portable across MIB2 trains.
  * Java 1.2 level for J9.
  */
@@ -30,7 +32,7 @@ final class TelemetryExtra implements InvocationHandler {
     private static final int KEY_MFW_ROLLER_LEFT = 40;
     private static final int KST_LONGPRESSED = 3;
 
-    /* cluster_screen.sh shows the screen named in MODE_FILE: dash, native or carplay. */
+    /* cluster_screen.sh shows the screen named in MODE_FILE: native or carplay. */
     private static final String MODE_FILE = "/tmp/clustermap_mode";
     private static final String MODE_TMP = "/tmp/clustermap_mode.tmp";
     private static final String CARPLAY_UP = "/tmp/clustermap_carplay_up";
@@ -169,7 +171,7 @@ final class TelemetryExtra implements InvocationHandler {
                 byte[] buf = new byte[16];
                 int len = in.read(buf);
                 String m = len > 0 ? new String(buf, 0, len, "ISO-8859-1").trim() : "";
-                if (m.equals("native") || m.equals("carplay") || m.equals("dash")) {
+                if (m.equals("native") || m.equals("carplay")) {
                     return m;
                 }
             } finally {
@@ -177,24 +179,25 @@ final class TelemetryExtra implements InvocationHandler {
             }
         } catch (Throwable ignored) {
         }
-        return "dash";
+        return "native";
     }
 
-    /** Vehicle screen, then the car's own map, then CarPlay when it is connected, then round again. */
+    /** The car's own map and CarPlay (when connected) take turns; the vehicle screen is never a mode. */
     static String nextMode(String cur, boolean carplayUp) {
-        if (cur.equals("dash")) {
-            return "native";
+        if (cur.equals("native") && carplayUp) {
+            return "carplay";
         }
-        if (cur.equals("native")) {
-            return carplayUp ? "carplay" : "dash";
-        }
-        return "dash";
+        return "native";
     }
 
     private static void cycleScreen() {
         try {
             String cur = readMode();
             String next = nextMode(cur, new File(CARPLAY_UP).exists());
+            if (next.equals(cur)) {
+                VehLog.line("OK long press: screen stays " + cur + " (CarPlay not connected)");
+                return;
+            }
             FileOutputStream out = new FileOutputStream(MODE_TMP);
             try {
                 out.write((next + "\n").getBytes("ISO-8859-1"));

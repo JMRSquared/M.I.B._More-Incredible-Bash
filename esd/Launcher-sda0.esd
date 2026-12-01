@@ -748,23 +748,23 @@ keyValue
 
 script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_fuel_status.sh"
-    label   "11. Fuel % overlay status"
+    label   "11. Instrument menu (roller) status"
 
 script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_fuel_install.sh"
-    label   "12. Install fuel % overlay (needs reboot)"
+    label   "12. Install instrument menu on the roller (needs reboot)"
 
 script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_fuel_uninstall.sh"
-    label   "13. Uninstall fuel % overlay (needs reboot)"
+    label   "13. Uninstall instrument menu (needs reboot)"
 
 script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_carplay_mirror.sh"
-    label   "14. CarPlay Wireless Mirror (SmartBox / generic dongles)"
+    label   "14. CarPlay cockpit: wired map, dongle mirror (needs reboot)"
 
 script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_carplay_mirror_off.sh"
-    label   "15. Uninstall CarPlay Wireless Mirror (needs reboot)"
+    label   "15. Uninstall CarPlay cockpit (needs reboot)"
 
 ###########################################################################################
 #

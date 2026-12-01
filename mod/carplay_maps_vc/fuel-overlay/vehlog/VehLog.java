@@ -169,6 +169,12 @@ public final class VehLog implements Runnable {
                         streetStarted = StreetBlank.start(bc);
                     }
                 }
+                if (ScrollPeek.due(now)) {
+                    if (bc == null) {
+                        bc = bundleContext();
+                    }
+                    ScrollPeek.tick(bc, now);
+                }
                 if (kombi && vehicle) {
                     BundleContext lbc = (Listen.needsContext() && now - t0 < LISTEN_TRY_MS)
                             ? (bc != null ? bc : bundleContext()) : null;
@@ -194,6 +200,7 @@ public final class VehLog implements Runnable {
                     lastStats = now;
                     line("updates so far: oil=" + oilCount + " coolant=" + coolantCount + " dyn=" + dynCount + " view=" + viewCount);
                     line(TelemetryExtra.stats());
+                    line(ScrollPeek.stats());
                     line(Listen.stats());
                     line(Fuel.stats());
                     line("dyn raw: " + dynRaw);
@@ -424,8 +431,14 @@ public final class VehLog implements Runnable {
                 written = new File(LOG).length();
             }
             if (written + b.length > MAX_BYTES) {
-                full = true;
-                b = (System.currentTimeMillis() / 1000L + " log full, stopped writing\n").getBytes("ISO-8859-1");
+                // Keep the newest boots: the previous half moves to LOG.old.
+                File old = new File(LOG + ".old");
+                old.delete();
+                if (!new File(LOG).renameTo(old)) {
+                    full = true;
+                    b = (System.currentTimeMillis() / 1000L + " log full, stopped writing\n").getBytes("ISO-8859-1");
+                }
+                written = 0L;
             }
             FileOutputStream out = new FileOutputStream(LOG, true);
             try {
@@ -599,6 +612,7 @@ public final class VehLog implements Runnable {
                     + " o3=" + raw(oilLevelRaw)
                     + " c1_x10=" + raw(coolantX10)
                     + " batt_v10=" + (battTenths > 0 ? String.valueOf(battTenths) : "na")
+                    + " rpm=" + (rpm >= 0 ? String.valueOf(rpm) : "na")
                     + " ctr=" + telemetrySeq + "\n";
             FileOutputStream out = new FileOutputStream(TELEMETRY_FILE);
             try {

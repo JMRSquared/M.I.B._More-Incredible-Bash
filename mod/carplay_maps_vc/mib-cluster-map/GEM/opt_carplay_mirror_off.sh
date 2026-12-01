@@ -1,9 +1,9 @@
 #!/bin/sh
-# Undoes "14. CarPlay Wireless Mirror": removes the cockpit screens (vehicle
+# Undoes "14. CarPlay cockpit": removes the cockpit screens (vehicle
 # screen, screen supervisor, VEHLOG.jar) and the mirror hook, and leaves
 # CarPlay stock, as "3. CarPlay map OFF" does. The Android Auto map stays.
 . "`dirname "$0"`/common.sh"
-echo "Phone map on the digital cluster: uninstall CarPlay Wireless Mirror"
+echo "Phone map on the digital cluster: uninstall CarPlay cockpit (entry 14)"
 CONF="$PKG/gal_dualscreen.conf"
 if [ ! -r "$CONF" ]; then
     echo "FAIL: $CONF not found."
@@ -27,7 +27,7 @@ sh "$PKG/enable_hook.sh" --no-carplay
 RC=$?
 if [ $RC -eq 0 ]; then
     rm -f /tmp/clustermap_mode /tmp/clustermap_carplay_up /tmp/clustermap_carplay_owner 2>/dev/null
-    echo "CarPlay Wireless Mirror uninstalled. CarPlay is stock again; the Android Auto map is kept."
+    echo "CarPlay cockpit uninstalled. CarPlay is stock again; the Android Auto map is kept."
     echo "Hold the power button for 10 seconds to reboot the unit."
 else
     echo "CLUSTERMAP_CARPLAY_MIRROR_OFF_FAILED (code $RC)."
