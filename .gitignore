@@ -3,3 +3,6 @@ cockpit-ui/.build/
 
 *.bak
 .DS_Store
+
+# Logs the scripts write to the SD card
+logs/
