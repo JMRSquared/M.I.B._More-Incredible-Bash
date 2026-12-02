@@ -55,8 +55,8 @@ show_status() {
         echo "Config: not installed"
     fi
     if [ -r "$PERSIST_PAGES" ]; then
-        echo "Instrument pages ($PERSIST_PAGES):"
-        grep -v '^[ 	]*#' "$PERSIST_PAGES" 2>/dev/null | grep '|' | sed 's/^/  /'
+        echo "Instrument pages ($PERSIST_PAGES, on = on the roller):"
+        awk -v mode=list -f "$OV/pages.awk" "$PERSIST_PAGES"
     else
         echo "Instrument pages: not installed"
     fi
@@ -101,8 +101,21 @@ do_install() {
     }
     echo "Installed config: $PERSIST_CONF"
     if [ -s "$OV/instruments.conf" ]; then
-        cp "$OV/instruments.conf" "$PERSIST_PAGES" 2>/dev/null && echo "Installed instrument pages: $PERSIST_PAGES" ||
+        # Pages removed in GEM (Cockpit_UI_pages) stay removed across updates.
+        if [ -r "$PERSIST_PAGES" ] &&
+           awk -v mode=keep -f "$OV/pages.awk" "$PERSIST_PAGES" "$OV/instruments.conf" > "$PERSIST_PAGES.new" 2>/dev/null &&
+           [ -s "$PERSIST_PAGES.new" ]; then
+            mv "$PERSIST_PAGES.new" "$PERSIST_PAGES"
+        else
+            rm -f "$PERSIST_PAGES.new" 2>/dev/null
+            cp "$OV/instruments.conf" "$PERSIST_PAGES" 2>/dev/null
+        fi
+        if [ -s "$PERSIST_PAGES" ]; then
+            echo "Installed instrument pages: $PERSIST_PAGES"
+            awk -v mode=list -f "$OV/pages.awk" "$PERSIST_PAGES"
+        else
             echo "WARNING: could not write $PERSIST_PAGES; the menu shows the battery page only"
+        fi
     fi
 
     BUILT_PLAYER="$OV/bin/stream-player"

@@ -75,6 +75,27 @@ MENU = [
         ("rule",),
         ("run", "reboot.sh", "Reboot unit"),
     ]),
+    ("Cockpit_UI_pages", "Virtual_cockpit_UI", [
+        ("text", "Cockpit UI pages"),
+        ("text", "Add or remove one page of the roller menu. No reboot needed."),
+        ("text", "A removed page still shows on the overview."),
+        ("run", "cockpit_ui_page_list.sh", "Show which pages are on"),
+        ("rule",),
+        ("run", "cockpit_ui_page_add_overview.sh", "Overview: add"),
+        ("run", "cockpit_ui_page_remove_overview.sh", "Overview: remove"),
+        ("rule",),
+        ("run", "cockpit_ui_page_add_fuel.sh", "Fuel %: add"),
+        ("run", "cockpit_ui_page_remove_fuel.sh", "Fuel %: remove"),
+        ("rule",),
+        ("run", "cockpit_ui_page_add_mix.sh", "Fuel in litres and ethanol mix: add"),
+        ("run", "cockpit_ui_page_remove_mix.sh", "Fuel in litres and ethanol mix: remove"),
+        ("rule",),
+        ("run", "cockpit_ui_page_add_gearbox.sh", "Gearbox oil: add"),
+        ("run", "cockpit_ui_page_remove_gearbox.sh", "Gearbox oil: remove"),
+        ("rule",),
+        ("run", "cockpit_ui_page_add_battery.sh", "Battery: add"),
+        ("run", "cockpit_ui_page_remove_battery.sh", "Battery: remove"),
+    ]),
 ]
 
 

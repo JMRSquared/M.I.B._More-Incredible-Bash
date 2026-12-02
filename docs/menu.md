@@ -48,3 +48,18 @@ effect after **Reboot unit**.
 | 2. Install or update | Installs the UI with the pages in `cockpit-ui/instruments.conf` |
 | 3. Uninstall | Removes the UI |
 | 4, 5, 6. Sport, Classic, Large view | Tells the UI which cockpit view you use, so it sits in the free area. The cockpit reports the large view itself but cannot tell sport from classic |
+
+### Cockpit_UI_pages
+
+Opened from **Virtual_cockpit_UI**. Adds or removes one page of the roller
+while the UI runs, no reboot needed. A removed page still shows on the
+overview. The last page on the roller cannot be removed.
+
+| Entry | What it does |
+|---|---|
+| Show which pages are on | Lists each page as on or off |
+| Overview: add / remove | The overview page |
+| Fuel %: add / remove | The fuel level page |
+| Fuel in litres and ethanol mix: add / remove | The litres page with the blend table |
+| Gearbox oil: add / remove | The gearbox oil temperature page |
+| Battery: add / remove | The battery voltage page |
