@@ -41,6 +41,22 @@ pidin ar > $OUT/pidin_ar.txt 2>&1
 ls -l /mnt/ota /mnt/ota/* /var/dumps /tmp > $OUT/dumps_listing.txt 2>&1
 # The software update's own records, if the unit keeps any.
 ls -lR /mnt/ota/system/logs /net/rcc/tmp > $OUT/update_logs_listing.txt 2>&1
+# Vehicle data (CAN, the DSI car services, ExLAP) is served from the second
+# processor, which pidin above does not show. Read-only listings to find which
+# programs and devices there carry it.
+rcc_probe()
+{
+    echo "--- pidin -n rcc ar"; pidin -n rcc ar
+    echo "--- /net"; ls /net
+    echo "--- /net/rcc/dev"; ls -l /net/rcc/dev
+    echo "--- /net/rcc/proc/boot"; ls -l /net/rcc/proc/boot
+    echo "--- mmx apps"; ls -l /eso/bin/apps /mnt/app/eso/bin/apps
+}
+if [ $HAS_SLEEP = 1 ]; then
+    limited rcc_check.txt 20 rcc_probe > $OUT/rcc_check.txt 2>&1
+else
+    rcc_probe > $OUT/rcc_check.txt 2>&1
+fi
 ls -l /lib/libEGL* /lib/libGLESv2* /usr/lib/libEGL* > $OUT/gl_libs.txt 2>&1
 grep -n "gal" /mnt/system/etc/eso/production/smartphone_integrator.json > $OUT/gal_config_lines.txt 2>&1
 sh $HERE/scripts/hook_status.sh > $OUT/status.txt 2>&1
@@ -147,10 +163,15 @@ cp /mnt/persist/vehlog.log $OUT/carplay/vehlog.log 2>/dev/null || true
 cp /mnt/persist/vehlog.log.old $OUT/carplay/vehlog.log.old 2>/dev/null || true
 cp /tmp/vehlog_telemetry $OUT/carplay/vehlog_telemetry.txt 2>/dev/null || true
 cp /mnt/persist/vehlog_listen.txt $OUT/carplay/vehlog_listen.txt 2>/dev/null || true
+cp /mnt/persist/vehlog_trace.log $OUT/carplay/vehlog_trace.log 2>/dev/null || true
+cp /mnt/persist/vehlog_trace.log.old $OUT/carplay/vehlog_trace.log.old 2>/dev/null || true
+# The VEHLOG files live here: room left, so a full partition is seen early.
+{ df -k /mnt/persist; ls -l /mnt/persist; } > $OUT/carplay/persist_space.txt 2>&1
 cp /tmp/vehlog-dash.log $OUT/carplay/vehlog-dash.log 2>/dev/null || true
 cp /tmp/cluster_screen.log $OUT/carplay/cluster_screen.log 2>/dev/null || true
 cp /tmp/clustermap_mode $OUT/carplay/clustermap_mode.txt 2>/dev/null || true
 cp /mnt/persist/clustermap_view $OUT/carplay/clustermap_view.txt 2>/dev/null || true
+cp /mnt/persist/clustermap_view_small $OUT/carplay/clustermap_view_small.txt 2>/dev/null || true
 cp /mnt/persist/fueloverlay.conf $OUT/carplay/fueloverlay.conf 2>/dev/null || true
 # CarPlay cover (#19, #62): the unit's iAP2 stack asks the iPhone for the
 # artwork (iap2.cfg [nowplaying] ArtworkFileTransferIdentifier) and publishes

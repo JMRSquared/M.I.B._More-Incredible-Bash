@@ -22,6 +22,13 @@ case "$cmd" in
     g++ -std=c++11 -Wall -Wextra -o "$WORK/cluster_test" "$HERE/test/cluster_test.cc"
     (cd "$HERE" && "$WORK/cluster_test")
     ;;
+  preview)
+    # What vehlog-dash draws, as pictures: every page in every view, from the real renderer.
+    DIR="${2:?Usage: $0 preview OUT_DIR}"
+    mkdir -p "$DIR"
+    g++ -std=c++11 -O2 -Wall -Wextra -o "$WORK/vdash_preview" "$HERE/test/vdash_preview.cc"
+    "$WORK/vdash_preview" "$HERE/instruments.conf" "$DIR"
+    ;;
   player)
     if ! docker info >/dev/null 2>&1; then
       echo "ERROR: Docker daemon is not accessible for the current user." >&2
@@ -34,7 +41,8 @@ case "$cmd" in
     MCM="$WORK/mib-cluster-map"
     # Always start from upstream's file so an older patch never stays applied.
     git -C "$MCM" checkout -q player/opengl_gpu.cc
-    cp "$HERE/src/cluster_view.h" "$HERE/src/carplay_fit.h" "$HERE/src/vehlog_dash.h" "$MCM/player/"
+    cp "$HERE/src/cluster_view.h" "$HERE/src/carplay_fit.h" "$HERE/src/vehlog_dash.h" "$HERE/src/vdash_font.h" \
+      "$MCM/player/"
     git -C "$MCM" apply "$HERE/mcm-v1.2.15-opengl_gpu.patch"
     # stream-player: the CarPlay picture only (upstream's build, NEON audit included).
     (cd "$MCM" && ./build_local.sh player)
@@ -98,6 +106,8 @@ case "$cmd" in
     cp "$HERE/vehlog/VehLog.java" "$VL/src/local/vehlog/VehLog.java"
     cp "$HERE/vehlog/TelemetryExtra.java" "$VL/src/local/vehlog/TelemetryExtra.java"
     cp "$HERE/vehlog/ScrollPeek.java" "$VL/src/local/vehlog/ScrollPeek.java"
+    cp "$HERE/vehlog/Catalog.java" "$VL/src/local/vehlog/Catalog.java"
+    cp "$HERE/vehlog/Trace.java" "$VL/src/local/vehlog/Trace.java"
     cp "$HERE/vehlog/keep_kombi.java" "$VL/build_tools/keep_kombi.java"
     cp "$HERE/vehlog/keep_vehicle.java" "$VL/build_tools/keep_vehicle.java"
     (
@@ -115,7 +125,7 @@ case "$cmd" in
     echo "Built: $OUT/VEHLOG.jar"
     ;;
   *)
-    echo "Usage: $0 {test | player | carplay | vehlog /path/to/lsd.jar}"
+    echo "Usage: $0 {test | preview OUT_DIR | player | carplay | vehlog /path/to/lsd.jar}"
     exit 1
     ;;
 esac

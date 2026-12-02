@@ -46,11 +46,11 @@ int main() {
     write_file(CLUSTER_VIEW_PATH, "sport\n");
     assert(cluster_view_poll(&v, 3000000ULL) == 1);
     vis = cluster_visible_rect(&v, 1440, 455);
-    assert(vis.left == 25 && vis.right == 512);
+    assert(vis.left == 60 && vis.right == 470 && vis.top == 72 && vis.bottom == 380);
     assert(carplay_fit_compute(&vis, 800, 480, 1440, 455, verts, uvs) == 1);
     left = px_x(verts[0], 1440); right = px_x(verts[3], 1440);
     top = px_y(verts[7], 455); bottom = px_y(verts[1], 455);
-    assert(left >= 24.5f && right <= 512.5f && top >= 60.5f && bottom <= 367.5f);
+    assert(left >= 59.5f && right <= 470.5f && top >= 71.5f && bottom <= 380.5f);
     assert(fabsf((right - left) / (bottom - top) - 800.0f / 480.0f) < 0.01f);
 
     /* 3. Rectangles from the config override the measured defaults. */
@@ -65,11 +65,12 @@ int main() {
     VdashState s;
     vdash_init(&s);
     vdash_load_pages(&s, "instruments.conf");
-    assert(s.page_count == 9 && s.reverse == 0);
-    assert(strcmp(s.pages[0].label, "FUEL 1") == 0 && strcmp(s.pages[0].key, "f1") == 0);
-    assert(s.pages[0].decimals == 0 && s.pages[0].unit[0] == '\0');
-    assert(strcmp(s.pages[4].key, "o1_x10") == 0 && s.pages[4].decimals == 1);
-    assert(strcmp(s.pages[8].label, "BATTERY") == 0 && strcmp(s.pages[8].unit, "V") == 0);
+    assert(s.page_count == 3 && s.reverse == 0);
+    assert(strcmp(s.pages[0].label, "FUEL") == 0 && strcmp(s.pages[0].key, "f1") == 0);
+    assert(s.pages[0].decimals == 0 && strcmp(s.pages[0].unit, "%") == 0);
+    assert(strcmp(s.pages[1].label, "GEARBOX OIL") == 0 && strcmp(s.pages[1].key, "o2") == 0);
+    assert(s.pages[1].decimals == 0 && strcmp(s.pages[1].unit, "*C") == 0);
+    assert(strcmp(s.pages[2].label, "BATTERY") == 0 && strcmp(s.pages[2].unit, "V") == 0);
     write_file(VDASH_PAGES_TEST, "# c\nreverse=1\nA|k1|2|BAR\nno key here\n|k2|0|\nB | k 3 | 0 |\n  C|k4\n");
     VdashState r;
     vdash_init(&r);
@@ -84,9 +85,9 @@ int main() {
     long ctr = -1;
     assert(vdash_parse_line("f1=19 f2=0 f3=na o1_x10=612 o2=51 c1_x10=-5 batt_v10=124 rpm=850 ctr=7\n", &s, &ctr) == 1);
     assert(ctr == 7);
-    const char* want[9] = { "19", "0", "-", "-", "61.2", "51", "-", "-0.5", "12.4" };
+    const char* want[3] = { "19", "51", "12.4" };
     char buf[24];
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < 3; i++) {
         int known = vdash_format_page(&s, i, buf, sizeof(buf));
         assert(strcmp(buf, want[i]) == 0);
         assert(known == (strcmp(want[i], "-") != 0));
@@ -114,30 +115,125 @@ int main() {
     write_file(VDASH_PEEK_TEST, "13 10\n");
     vdash_poll_peek(&s, VDASH_PEEK_TEST); assert(vdash_page_index(&s) == 1);
     write_file(VDASH_PEEK_TEST, "14 -1\n");
-    vdash_poll_peek(&s, VDASH_PEEK_TEST); assert(vdash_page_index(&s) == 8);
+    vdash_poll_peek(&s, VDASH_PEEK_TEST); assert(vdash_page_index(&s) == 2);
     write_file(VDASH_PEEK_TEST, "garbage\n");
-    vdash_poll_peek(&s, VDASH_PEEK_TEST); assert(vdash_page_index(&s) == 8);
+    vdash_poll_peek(&s, VDASH_PEEK_TEST); assert(vdash_page_index(&s) == 2);
     s.reverse = 1; assert(vdash_page_index(&s) == 1); s.reverse = 0;
 
-    /* 8. Label, value, unit and page dots fit inside each visible part, for long values too. */
-    const int areas[3][2] = { { 733, 308 }, { 487, 306 }, { 480, 300 } };
+    /* 8. Label, value, unit and page marks fit inside each visible part, for long values too. */
+    const int areas[3][2] = { { 733, 308 }, { 410, 308 }, { 480, 300 } };
     const char* values[4] = { "-", "12.4", "-1234.5", "123456" };
     static uint8_t img[733 * 308 * 4];
     for (int a = 0; a < 3; a++) {
         int w = areas[a][0], h = areas[a][1];
         for (int v = 0; v < 4; v++) {
-            VdashLayout L = vdash_layout_page(w, h, "COOLANT 1", values[v], "V", 24);
-            assert(L.value_x >= 0 && L.unit_x + vdash_text_w("V", L.unit_scale) <= w);
-            assert(L.label_y + 7 * L.label_scale < L.value_y);
-            assert(L.value_y + 7 * L.value_scale < L.dots_y);
-            assert(L.dots_x >= 0 && L.dots_y + L.dot_size <= h);
-            assert(L.value_scale >= 4);
+            VdashGlass L = vdash_layout(w, h, VDASH_PLAIN, values[v], "*C", 0, 24);
+            assert(L.text_x - 4 >= 0 && L.unit_x + vdash_text_w(L.unit_font, "*C", 0) <= L.marks_x - 4);
+            assert(L.label_y + kVdashTEXT15.cap < L.value_y);
+            assert(L.value_y + L.value_font->cap < h);
+            assert(L.marks_y - 5 >= 0 && L.marks_y + 23 * L.mark_step + 5 <= h);
         }
         s.peek_pos = a;
         vdash_render(&s, img, w, h);
     }
-    VdashLayout big = vdash_layout_page(733, 308, "BATTERY", "12.4", "V", 9);
-    assert(big.value_scale >= 12);
+    /* Short values get the largest numerals in every view. */
+    for (int a = 0; a < 3; a++) {
+        assert(vdash_layout(areas[a][0], areas[a][1], VDASH_BATTERY, "12.4", "V", 0, 3).value_font == &kVdashBIG96);
+        assert(vdash_layout(areas[a][0], areas[a][1], VDASH_FUEL, "100", "%", 7, 3).value_font == &kVdashBIG96);
+    }
+
+    /* 9. Styles and fuel settings come from instruments.conf. */
+    assert(s.pages[0].style == VDASH_FUEL);
+    assert(s.pages[1].style == VDASH_TEMP && s.pages[1].param[0] == 110.0);
+    assert(s.pages[1].param[1] == 40.0 && s.pages[1].param[2] == 130.0);
+    assert(s.pages[2].style == VDASH_BATTERY && s.pages[2].param[0] == 12.0);
+    assert(s.pages[2].param[1] == 11.0 && s.pages[2].param[2] == 15.0);
+    assert(s.tank_l == 55.0 && s.pour_pct == 95.0 && s.pump_pct == 0.0);
+    assert(s.blend_count == 7 && s.blends[0] == 10 && s.blends[5] == 40 && s.blends[6] == 85);
+    VdashState q;
+    vdash_init(&q);
+    vdash_load_pages_text(&q, "A|a|0||temp\nB|b|0||temp 100 120 90\nC|c|0||battery\nD|d|0||nonsense 3\n"
+                              "E|e|0||temp 105 30 150\nblends=20, 30\ntank_litres=-4\nethanol_percent=150\n"
+                              "F|f|1||battery 12.5 10 16\nG|g|1||battery 9\nH|h|0||fuel 15\n");
+    assert(q.page_count == 8);
+    assert(q.pages[5].style == VDASH_BATTERY && q.pages[5].param[1] == 10.0 && q.pages[5].param[2] == 16.0);
+    assert(q.pages[6].style == VDASH_PLAIN);  /* 9 V is below the 11 V scale */
+    assert(q.pages[7].style == VDASH_FUEL && q.pages[7].param_count == 1 && q.pages[7].param[0] == 15.0);
+    assert(q.pages[0].style == VDASH_PLAIN && q.pages[1].style == VDASH_PLAIN);
+    assert(q.pages[2].style == VDASH_PLAIN && q.pages[3].style == VDASH_PLAIN);
+    assert(q.pages[4].style == VDASH_TEMP && q.pages[4].param[1] == 30.0 && q.pages[4].param[2] == 150.0);
+    assert(q.blend_count == 2 && q.blends[1] == 30);
+    assert(q.tank_l == 0.0 && q.pour_pct == 0.0);
+
+    /* 10. Blend amounts: tank 55 L at 37 % of E0, only E95 added. */
+    double el = 0.0;
+    char lt[16];
+    const char* want37[6] = { "2.4", "3.8", "5.4", "7.3", "9.4", "14.8" };
+    const int b37[6] = { 10, 15, 20, 25, 30, 40 };
+    for (int i = 0; i < 6; i++) {
+        assert(vdash_blend_add(55.0, 37.0, b37[i], 95.0, 0.0, &el) == 1);
+        vdash_format_litres(el, lt, sizeof(lt)); assert(strcmp(lt, want37[i]) == 0);
+        /* All the fuel in the tank is the target blend. */
+        assert(fabs(el * 0.95 / (55.0 * 0.37 + el) - b37[i] / 100.0) < 1e-9);
+    }
+    assert(vdash_blend_add(55.0, 37.0, 85.0, 95.0, 0.0, &el) == 0);  /* needs 173 L, tank holds 55 */
+    assert(vdash_blend_add(55.0, 8.0, 85.0, 95.0, 0.0, &el) == 1);
+    vdash_format_litres(el, lt, sizeof(lt)); assert(strcmp(lt, "37.4") == 0);
+    assert(vdash_blend_add(55.0, 11.0, 85.0, 95.0, 0.0, &el) == 0);  /* 6.05 L * 9.5 > 55 L */
+    assert(vdash_blend_add(55.0, 100.0, 10.0, 95.0, 0.0, &el) == 0); /* full tank */
+    assert(vdash_blend_add(55.0, 100.0, 0.0, 95.0, 0.0, &el) == 1 && el == 0.0);
+    assert(vdash_blend_add(55.0, 0.0, 10.0, 95.0, 0.0, &el) == 1 && el == 0.0);
+    assert(vdash_blend_add(55.0, 37.0, 95.0, 95.0, 0.0, &el) == 0);  /* never reaches the poured fuel */
+    assert(vdash_blend_add(0.0, 37.0, 10.0, 95.0, 0.0, &el) == 0);   /* tank not set */
+    assert(vdash_blend_add(55.0, 37.0, 10.0, 0.0, 0.0, &el) == 0);   /* ethanol not set */
+    assert(vdash_blend_add(55.0, 37.0, 10.0, 85.0, 10.0, &el) == 1 && el == 0.0);  /* pump already E10 */
+    assert(vdash_blend_add(55.0, 37.0, 20.0, 85.0, 10.0, &el) == 1);
+    assert(fabs((el * 0.85 + 55.0 * 0.37 * 0.10) / (55.0 * 0.37 + el) - 0.20) < 1e-9);
+
+    /* 11. Styled pages fit their visible area in every view, for short, long and unknown values. */
+    const char* fvals[3] = { "-", "8", "100" };
+    for (int a = 0; a < 3; a++) {
+        int w = areas[a][0], h = areas[a][1];
+        for (int v = 0; v < 3; v++) {
+            const char* un = strcmp(fvals[v], "-") == 0 ? "" : "%";
+            /* 7 blends (E10 to E85, the default and the config): "14.8" fits a column everywhere. */
+            for (int nb = 7; nb <= VDASH_MAX_BLENDS; nb++) {
+                VdashGlass F = vdash_layout(w, h, VDASH_FUEL, fvals[v], un, nb, 3);
+                assert(F.bar_x >= 0 && F.bar_y + F.bar_h <= h && F.bar_x + F.bar_w + 12 < F.text_x);
+                assert(F.label_y + kVdashTEXT15.cap < F.value_y && F.value_y + F.value_font->cap < F.caption_y);
+                assert(F.unit_x + vdash_text_w(F.unit_font, un, 0) <= F.marks_x - 4);
+                assert(F.caption_y + kVdashCAP11.cap < F.names_y && F.names_y + kVdashTEXT13.cap < F.values_y);
+                assert(F.values_y + F.table_font->cap < h);
+                assert(F.text_x + F.cols * F.col_w <= F.marks_x);
+                assert(vdash_text_w(F.table_font, "14.8", 0) <= F.col_w - 6);
+                assert(F.text_x + vdash_text_w(&kVdashCAP11, "ETHANOL TO ADD", 3) + 8 +
+                       vdash_text_w(&kVdashCAP11, "LITRES", 3) <= w - 22);
+            }
+
+            const char* tv = v == 0 ? "-" : (v == 1 ? "81" : "115");
+            const char* bv = v == 0 ? "-" : (v == 1 ? "12.4" : "14.6");
+            for (int st = 0; st < 2; st++) {
+                VdashGlass T = vdash_layout(w, h, st ? VDASH_BATTERY : VDASH_TEMP, st ? bv : tv, v ? "*C" : "", 0, 3);
+                assert(T.label_y + kVdashTEXT15.cap < T.value_y && T.value_y + T.value_font->cap < T.note_y);
+                assert(T.note_y + kVdashTEXT15.cap < T.range_y && T.range_y + kVdashTEXT13.cap < h);
+                assert(T.text_x + 16 + vdash_text_w(&kVdashTEXT15, "Low below 12.5 V", 0) <= T.marks_x - 4);
+                assert(T.text_x + 16 + vdash_text_w(&kVdashTEXT13, "Scale 40 - 130 *C", 0) <= T.marks_x - 4);
+                assert(T.value_font == &kVdashBIG96);
+            }
+        }
+    }
+    /* Every page of the real file renders in every view, known and unknown. */
+    const char* tele[3] = { "f1=37 o2=81 batt_v10=124 ctr=20\n", "f1=8 o2=115 batt_v10=118 ctr=21\n",
+                            "f1=na o2=na batt_v10=na ctr=22\n" };
+    for (int d = 0; d < 3; d++) {
+        assert(vdash_parse_line(tele[d], &s, &ctr) == 1);
+        for (int a = 0; a < 3; a++) {
+            for (int pg = 0; pg < s.page_count; pg++) {
+                s.peek_pos = pg;
+                vdash_render(&s, img, areas[a][0], areas[a][1]);
+            }
+        }
+    }
 
     unlink(CLUSTER_VIEW_CONF_PATH);
     unlink(CLUSTER_VIEW_PATH);

@@ -5,6 +5,8 @@
 . "`dirname "$0"`/common.sh"
 # The fuel overlay's player lays itself out per view (works with insets on or off).
 echo classic > /mnt/persist/clustermap_view
+# The view the menu takes when the cockpit leaves its large map (VEHLOG.jar).
+echo classic > /mnt/persist/clustermap_view_small
 CONF=/mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf
 if grep -q '^GAL_SECONDARY_LARGE_INSETS=[0-9]' "$CONF" 2>/dev/null ||
    grep -q '^GAL_SECONDARY_SPORT_INSETS=[0-9]' "$CONF" 2>/dev/null; then

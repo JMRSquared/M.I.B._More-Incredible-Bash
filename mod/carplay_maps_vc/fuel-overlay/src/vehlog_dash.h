@@ -5,17 +5,30 @@
  * allows. The steering-wheel roller moves between pages: VEHLOG.jar
  * (ScrollPeek) writes "<events> <position>" to /tmp/clustermap_peek and the
  * page is the position modulo the number of pages. cluster_screen.sh starts
- * this program on the first roller step and stops it 5 s after the last.
+ * this program on the first roller step and stops it on a short press of the
+ * steering-wheel OK button. Where it draws follows the cockpit view in
+ * /mnt/persist/clustermap_view (cluster_view.h), which VEHLOG.jar keeps in
+ * step with the VIEW button.
  *
  * The pages come from /mnt/persist/instruments.conf (copied from the SD card
  * by the installer), one per line:
  *
- *     label | telemetry key | decimals | unit
+ *     label | telemetry key | decimals | unit | style
  *
  * The value is the raw integer VEHLOG writes for that key in
  * /tmp/vehlog_telemetry, divided by 10^decimals; nothing is converted or
  * estimated. A key the car has not sent, or data older than 10 s, is "-".
  * "reverse=1" on a line of its own turns the roller direction round.
+ *
+ * The optional style draws more than the number:
+ *   fuel [LOW]             level bar and, per blend, the litres of ethanol
+ *                          fuel to add so the fuel in the tank becomes that
+ *                          blend (settings tank_litres, ethanol_percent,
+ *                          petrol_ethanol_percent, blends); amber below LOW %
+ *   temp HOT [MIN MAX]     bar from MIN to MAX (40 to 130), red from HOT up
+ *   battery LOW [MIN MAX]  bar from MIN to MAX (11 to 15), red below LOW
+ *
+ * Text is Titillium Web (vdash_font.h, made by tools/gen_vdash_font.py).
  *
  * License: GPL-3.0-or-later.
  */
@@ -23,7 +36,9 @@
 #define VEHLOG_DASH_H
 
 #include <ctype.h>
+#include <math.h>
 #include "cluster_view.h"
+#include "vdash_font.h"
 
 #ifndef FUEL_OVERLAY_NO_GL
 #include <GLES2/gl2.h>
@@ -39,19 +54,31 @@
 #define VDASH_PEEK_PATH "/tmp/clustermap_peek"
 #endif
 
-enum { VDASH_MAX_PAGES = 24, VDASH_MAX_KEYS = 40, VDASH_LABEL = 20, VDASH_KEY = 24, VDASH_UNIT = 8 };
+enum { VDASH_MAX_PAGES = 24, VDASH_MAX_KEYS = 40, VDASH_LABEL = 20, VDASH_KEY = 24, VDASH_UNIT = 8,
+       VDASH_MAX_BLENDS = 8 };
+
+enum { VDASH_PLAIN = 0, VDASH_FUEL, VDASH_TEMP, VDASH_BATTERY };
 
 struct VdashPage {
     char label[VDASH_LABEL];
     char key[VDASH_KEY];
     int decimals;
     char unit[VDASH_UNIT];
+    int style;
+    int param_count;
+    double param[3];
 };
 
 struct VdashState {
     int page_count;
     int reverse;
     VdashPage pages[VDASH_MAX_PAGES];
+    /* Fuel page settings; 0 litres or 0 % ethanol means not set (amounts show "-"). */
+    double tank_l;
+    double pour_pct;
+    double pump_pct;
+    int blend_count;
+    int blends[VDASH_MAX_BLENDS];
     int key_count;
     char keys[VDASH_MAX_KEYS][VDASH_KEY];
     int known[VDASH_MAX_KEYS];
@@ -91,18 +118,103 @@ static inline void vdash_copy(char* dst, size_t n, const char* src, size_t len) 
     vdash_trim(dst);
 }
 
+static inline void vdash_default_settings(VdashState* s) {
+    static const int kBlends[] = { 10, 15, 20, 25, 30, 40, 85 };
+    s->tank_l = 0.0;
+    s->pour_pct = 0.0;
+    s->pump_pct = 0.0;
+    s->blend_count = (int)(sizeof(kBlends) / sizeof(kBlends[0]));
+    memcpy(s->blends, kBlends, sizeof(kBlends));
+}
+
+/* "name=value" lines: the fuel page settings and reverse. */
+static inline void vdash_parse_setting(VdashState* s, const char* buf) {
+    const char* eq = strchr(buf, '=');
+    char name[32];
+    vdash_copy(name, sizeof(name), buf, (size_t)(eq - buf));
+    const char* v = eq + 1;
+    if (strcmp(name, "reverse") == 0) {
+        s->reverse = atoi(v) == 1;
+    } else if (strcmp(name, "tank_litres") == 0) {
+        double d = strtod(v, NULL);
+        s->tank_l = d > 0.0 && d < 1000.0 ? d : 0.0;
+    } else if (strcmp(name, "ethanol_percent") == 0) {
+        double d = strtod(v, NULL);
+        s->pour_pct = d > 0.0 && d <= 100.0 ? d : 0.0;
+    } else if (strcmp(name, "petrol_ethanol_percent") == 0) {
+        double d = strtod(v, NULL);
+        s->pump_pct = d >= 0.0 && d < 100.0 ? d : 0.0;
+    } else if (strcmp(name, "blends") == 0) {
+        int n = 0;
+        char* end = NULL;
+        const char* p = v;
+        while (n < VDASH_MAX_BLENDS) {
+            long b = strtol(p, &end, 10);
+            if (end == p) break;
+            if (b > 0 && b <= 100) s->blends[n++] = (int)b;
+            p = end;
+            while (*p == ' ' || *p == ',' || *p == '\t') p++;
+        }
+        if (n > 0) s->blend_count = n;
+    }
+}
+
+/* The fifth field: "fuel [LOW]", "temp HOT [MIN MAX]" or "battery LOW [MIN MAX]". */
+static inline void vdash_parse_style(VdashPage* pg, const char* text) {
+    char word[16];
+    const char* p = text;
+    while (*p == ' ') p++;
+    size_t n = 0;
+    while (p[n] && p[n] != ' ' && n < sizeof(word) - 1) n++;
+    vdash_copy(word, sizeof(word), p, n);
+    for (char* c = word; *c; c++) *c = (char)tolower((unsigned char)*c);
+    if (strcmp(word, "fuel") == 0) pg->style = VDASH_FUEL;
+    else if (strcmp(word, "temp") == 0) pg->style = VDASH_TEMP;
+    else if (strcmp(word, "battery") == 0) pg->style = VDASH_BATTERY;
+    else return;
+    p += n;
+    char* end = NULL;
+    while (pg->param_count < 3) {
+        double d = strtod(p, &end);
+        if (end == p) break;
+        pg->param[pg->param_count++] = d;
+        p = end;
+    }
+    /* Each style needs its limit; without it the page is drawn plain. */
+    if ((pg->style == VDASH_TEMP || pg->style == VDASH_BATTERY) && pg->param_count < 1) pg->style = VDASH_PLAIN;
+    if (pg->style == VDASH_TEMP && pg->param_count < 3) {
+        pg->param[1] = 40.0;
+        pg->param[2] = 130.0;
+        pg->param_count = 3;
+    }
+    if (pg->style == VDASH_BATTERY && pg->param_count < 3) {
+        pg->param[1] = 11.0;
+        pg->param[2] = 15.0;
+        pg->param_count = 3;
+    }
+    if ((pg->style == VDASH_TEMP || pg->style == VDASH_BATTERY) &&
+        !(pg->param[1] < pg->param[0] && pg->param[0] < pg->param[2])) {
+        pg->style = VDASH_PLAIN;
+    }
+}
+
 /* Parses one instruments.conf line into s; returns 1 when it added a page. */
 static inline int vdash_parse_page_line(VdashState* s, const char* line) {
     char buf[160];
     vdash_copy(buf, sizeof(buf), line, strlen(line));
-    if (buf[0] == '\0' || buf[0] == '#') return 0;
-    if (strncmp(buf, "reverse=", 8) == 0) { s->reverse = buf[8] == '1'; return 0; }
+    char* hash = strchr(buf, '#');
+    if (hash) { *hash = '\0'; vdash_trim(buf); }
+    if (buf[0] == '\0') return 0;
+    if (!strchr(buf, '|')) {
+        if (strchr(buf, '=')) vdash_parse_setting(s, buf);
+        return 0;
+    }
     if (s->page_count >= VDASH_MAX_PAGES) return 0;
-    const char* f[4] = { buf, NULL, NULL, NULL };
-    size_t fl[4] = { 0, 0, 0, 0 };
+    const char* f[5] = { buf, NULL, NULL, NULL, NULL };
+    size_t fl[5] = { 0, 0, 0, 0, 0 };
     int nf = 1;
     for (char* p = buf; *p; p++) {
-        if (*p == '|' && nf < 4) { f[nf++] = p + 1; }
+        if (*p == '|' && nf < 5) { f[nf++] = p + 1; }
     }
     if (nf < 2) return 0;
     for (int i = 0; i < nf; i++) {
@@ -119,6 +231,11 @@ static inline int vdash_parse_page_line(VdashState* s, const char* line) {
         pg->decimals = cluster_clamp(atoi(d), 0, 3);
     }
     if (nf > 3) vdash_copy(pg->unit, sizeof(pg->unit), f[3], fl[3]);
+    if (nf > 4) {
+        char st[48];
+        vdash_copy(st, sizeof(st), f[4], fl[4]);
+        vdash_parse_style(pg, st);
+    }
     if (pg->label[0] == '\0' || pg->key[0] == '\0' || strchr(pg->key, ' ')) return 0;
     s->page_count++;
     return 1;
@@ -140,6 +257,7 @@ static inline void vdash_load_pages_text(VdashState* s, const char* text) {
 static inline void vdash_load_pages(VdashState* s, const char* path) {
     s->page_count = 0;
     s->reverse = 0;
+    vdash_default_settings(s);
     FILE* f = fopen(path, "r");
     if (f) {
         char line[160];
@@ -152,6 +270,7 @@ static inline void vdash_load_pages(VdashState* s, const char* path) {
 static inline void vdash_init(VdashState* s) {
     memset(s, 0, sizeof(*s));
     s->counter = -1;
+    vdash_default_settings(s);
 }
 
 static inline int vdash_key_index(const VdashState* s, const char* key) {
@@ -248,183 +367,320 @@ static inline int vdash_format_page(const VdashState* s, int i, char* out, size_
     return 1;
 }
 
-/* 5x7 font: digits, A-Z and a few symbols. */
-static inline const uint8_t* vdash_glyph(char ch) {
-    static const uint8_t G_0[7] = {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E};
-    static const uint8_t G_1[7] = {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E};
-    static const uint8_t G_2[7] = {0x0E,0x11,0x01,0x02,0x04,0x08,0x1F};
-    static const uint8_t G_3[7] = {0x1F,0x02,0x04,0x02,0x01,0x11,0x0E};
-    static const uint8_t G_4[7] = {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02};
-    static const uint8_t G_5[7] = {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E};
-    static const uint8_t G_6[7] = {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E};
-    static const uint8_t G_7[7] = {0x1F,0x01,0x02,0x04,0x08,0x08,0x08};
-    static const uint8_t G_8[7] = {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E};
-    static const uint8_t G_9[7] = {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C};
-    static const uint8_t G_A[7] = {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11};
-    static const uint8_t G_B[7] = {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E};
-    static const uint8_t G_C[7] = {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E};
-    static const uint8_t G_D[7] = {0x1C,0x12,0x11,0x11,0x11,0x12,0x1C};
-    static const uint8_t G_E[7] = {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F};
-    static const uint8_t G_F[7] = {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10};
-    static const uint8_t G_I[7] = {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E};
-    static const uint8_t G_K[7] = {0x11,0x12,0x14,0x18,0x14,0x12,0x11};
-    static const uint8_t G_L[7] = {0x10,0x10,0x10,0x10,0x10,0x10,0x1F};
-    static const uint8_t G_M[7] = {0x11,0x1B,0x15,0x15,0x11,0x11,0x11};
-    static const uint8_t G_N[7] = {0x11,0x19,0x15,0x13,0x11,0x11,0x11};
-    static const uint8_t G_O[7] = {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E};
-    static const uint8_t G_P[7] = {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10};
-    static const uint8_t G_R[7] = {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11};
-    static const uint8_t G_S[7] = {0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E};
-    static const uint8_t G_T[7] = {0x1F,0x04,0x04,0x04,0x04,0x04,0x04};
-    static const uint8_t G_U[7] = {0x11,0x11,0x11,0x11,0x11,0x11,0x0E};
-    static const uint8_t G_V[7] = {0x11,0x11,0x11,0x11,0x11,0x0A,0x04};
-    static const uint8_t G_W[7] = {0x11,0x11,0x11,0x15,0x15,0x1B,0x11};
-    static const uint8_t G_G[7] = {0x0E,0x11,0x10,0x17,0x11,0x11,0x0F};
-    static const uint8_t G_H[7] = {0x11,0x11,0x11,0x1F,0x11,0x11,0x11};
-    static const uint8_t G_J[7] = {0x07,0x02,0x02,0x02,0x02,0x12,0x0C};
-    static const uint8_t G_Q[7] = {0x0E,0x11,0x11,0x11,0x15,0x12,0x0D};
-    static const uint8_t G_X[7] = {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11};
-    static const uint8_t G_Y[7] = {0x11,0x11,0x0A,0x04,0x04,0x04,0x04};
-    static const uint8_t G_Z[7] = {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F};
-    static const uint8_t G_COL[7]  = {0x00,0x0C,0x0C,0x00,0x0C,0x0C,0x00};
-    static const uint8_t G_PLUS[7] = {0x00,0x04,0x04,0x1F,0x04,0x04,0x00};
-    static const uint8_t G_COM[7]  = {0x00,0x00,0x00,0x00,0x0C,0x04,0x08};
-    static const uint8_t G_PCT[7]  = {0x18,0x19,0x02,0x04,0x08,0x13,0x03};
-    static const uint8_t G_DOT[7]  = {0x00,0x00,0x00,0x00,0x00,0x0C,0x0C};
-    static const uint8_t G_SL[7]   = {0x01,0x02,0x02,0x04,0x08,0x08,0x10};
-    static const uint8_t G_DASH[7] = {0x00,0x00,0x00,0x1F,0x00,0x00,0x00};
-    static const uint8_t G_DEG[7]  = {0x0C,0x12,0x12,0x0C,0x00,0x00,0x00};
-    static const uint8_t G_SP[7]   = {0,0,0,0,0,0,0};
-    ch = (char)toupper((unsigned char)ch);
-    switch (ch) {
-        case '0': return G_0; case '1': return G_1; case '2': return G_2;
-        case '3': return G_3; case '4': return G_4; case '5': return G_5;
-        case '6': return G_6; case '7': return G_7; case '8': return G_8;
-        case '9': return G_9; case 'A': return G_A; case 'B': return G_B;
-        case 'C': return G_C; case 'D': return G_D; case 'E': return G_E;
-        case 'F': return G_F; case 'I': return G_I; case 'K': return G_K;
-        case 'L': return G_L; case 'M': return G_M; case 'N': return G_N;
-        case 'O': return G_O; case 'P': return G_P; case 'R': return G_R;
-        case 'S': return G_S; case 'T': return G_T; case 'U': return G_U;
-        case 'V': return G_V; case 'W': return G_W; case '%': return G_PCT;
-        case '.': return G_DOT; case '/': return G_SL; case '-': return G_DASH;
-        case 'G': return G_G; case 'H': return G_H; case 'J': return G_J;
-        case 'Q': return G_Q; case 'X': return G_X; case 'Y': return G_Y;
-        case 'Z': return G_Z; case ':': return G_COL; case '+': return G_PLUS;
-        case ',': return G_COM; case '*': return G_DEG;
-        default:  return G_SP;
-    }
-}
-
-static inline int vdash_text_w(const char* str, int scale) {
-    int n = (int)strlen(str);
-    return n > 0 ? n * 6 * scale - scale : 0;
+/* The value of page i in its unit (raw / 10^decimals). Returns 1 when known. */
+static inline int vdash_page_value(const VdashState* s, int i, double* out) {
+    const VdashPage* pg = &s->pages[i];
+    int k = vdash_key_index(s, pg->key);
+    if (k < 0 || !s->known[k]) return 0;
+    double div = pg->decimals == 1 ? 10.0 : (pg->decimals == 2 ? 100.0 : (pg->decimals == 3 ? 1000.0 : 1.0));
+    *out = s->value[k] / div;
+    return 1;
 }
 
 /*
- * Page layout inside a visible area of w x h: the label at the top, the
- * value (and unit) as large as fits in the middle, one dot per page at the
- * bottom. All y positions are from the top of the area.
+ * Adding only ethanol fuel to the fuel already in the tank so all of it
+ * becomes blend target_pct. The fuel in the tank (level_pct of tank_l) counts
+ * as pump petrol with pump_pct ethanol; the ethanol fuel has pour_pct.
+ * Gives the litres of ethanol fuel to add. Returns 0 when that blend cannot
+ * be reached (the tank would overflow, or the target is not between the two
+ * fuels) or the settings are missing.
+ *
+ *   in tank = tank * level / 100
+ *   add     = in tank * (target - pump) / (pour - target)
  */
-struct VdashLayout {
-    int label_scale, label_y;
-    int value_scale, value_y, value_x;
-    int unit_scale, unit_x, unit_y;
-    int dot_size, dot_gap, dots_x, dots_y;
+static inline int vdash_blend_add(double tank_l, double level_pct, double target_pct, double pour_pct,
+                                  double pump_pct, double* ethanol_l) {
+    if (tank_l <= 0.0 || pour_pct <= 0.0 || pour_pct <= pump_pct || level_pct < 0.0) return 0;
+    if (target_pct >= pour_pct) return 0;
+    if (level_pct > 100.0) level_pct = 100.0;
+    double in_tank = tank_l * level_pct / 100.0;
+    double e = target_pct <= pump_pct ? 0.0 : in_tank * (target_pct - pump_pct) / (pour_pct - target_pct);
+    if (in_tank + e > tank_l + 1e-9) return 0;
+    *ethanol_l = e;
+    return 1;
+}
+
+/* Litres as text with one decimal ("5.8", "28.9"). */
+static inline void vdash_format_litres(double l, char* out, size_t n) {
+    int t = (int)(l * 10.0 + 0.5);
+    snprintf(out, n, "%d.%d", t / 10, t % 10);
+}
+
+/*
+ * Drawing: anti-aliased text from vdash_font.h, blended into the RGBA
+ * buffer. The look follows the cockpit's own screens: black, thin numerals,
+ * grey captions, a level bar at the side; colour only says the state
+ * (green fine, amber low fuel, red over a limit).
+ */
+struct VdashRgb { uint8_t r, g, b; };
+
+static const VdashRgb kVdashWhite = { 232, 234, 238 };
+static const VdashRgb kVdashGrey = { 132, 136, 144 };
+static const VdashRgb kVdashDim = { 52, 55, 62 };
+static const VdashRgb kVdashRed = { 232, 40, 48 };
+static const VdashRgb kVdashAmber = { 255, 178, 40 };
+static const VdashRgb kVdashGreen = { 64, 200, 120 };
+
+static inline void vdash_px(uint8_t* rgba, int bw, int bh, int x, int y, VdashRgb c, int a) {
+    if (x < 0 || y < 0 || x >= bw || y >= bh || a <= 0) return;
+    uint8_t* d = rgba + (y * bw + x) * 4;
+    if (a >= 255) { d[0] = c.r; d[1] = c.g; d[2] = c.b; return; }
+    d[0] = (uint8_t)((d[0] * (255 - a) + c.r * a) / 255);
+    d[1] = (uint8_t)((d[1] * (255 - a) + c.g * a) / 255);
+    d[2] = (uint8_t)((d[2] * (255 - a) + c.b * a) / 255);
+}
+
+static inline void vdash_fill(uint8_t* rgba, int bw, int bh, int x0, int y0, int w, int h, VdashRgb c) {
+    for (int y = y0; y < y0 + h; y++)
+        for (int x = x0; x < x0 + w; x++) vdash_px(rgba, bw, bh, x, y, c, 255);
+}
+
+/* Filled circle with a soft edge. */
+static inline void vdash_dot(uint8_t* rgba, int bw, int bh, int cx, int cy, int r, VdashRgb c) {
+    for (int y = cy - r - 1; y <= cy + r + 1; y++) {
+        for (int x = cx - r - 1; x <= cx + r + 1; x++) {
+            double d = sqrt((double)((x - cx) * (x - cx) + (y - cy) * (y - cy)));
+            double a = (double)r + 0.5 - d;
+            vdash_px(rgba, bw, bh, x, y, c, a >= 1.0 ? 255 : (a <= 0.0 ? 0 : (int)(a * 255.0)));
+        }
+    }
+}
+
+static inline const VdashGlyph* vdash_find(const VdashFont* f, char ch) {
+    for (int i = 0; i < f->count; i++)
+        if (f->chars[i] == ch) return &f->glyphs[i];
+    return &f->glyphs[0]; /* every set starts with the space */
+}
+
+/* Width in pixels of str; track is extra space after each letter but the last. */
+static inline int vdash_text_w(const VdashFont* f, const char* str, int track) {
+    int w16 = 0, n = 0;
+    for (const char* p = str; *p; p++, n++) w16 += vdash_find(f, *p)->adv;
+    return n > 0 ? (w16 + 8) / 16 + (n - 1) * track : 0;
+}
+
+/* Draws str with its capital letters' top at y; returns the width. */
+static inline int vdash_text(uint8_t* rgba, int bw, int bh, const VdashFont* f, int x, int y, const char* str,
+                             VdashRgb c, int track) {
+    int pen16 = x * 16;
+    int base = y + f->cap;
+    for (const char* p = str; *p; p++) {
+        const VdashGlyph* g = vdash_find(f, *p);
+        int gx = (pen16 + 8) / 16 + g->x;
+        const uint8_t* src = f->data + g->off;
+        for (int j = 0; j < g->h; j++)
+            for (int i = 0; i < g->w; i++) vdash_px(rgba, bw, bh, gx + i, base + g->y + j, c, src[j * g->w + i]);
+        pen16 += g->adv + track * 16;
+    }
+    return (pen16 + 8) / 16 - x - (*str ? track : 0);
+}
+
+enum { VDASH_ALIGN_LEFT = 0, VDASH_ALIGN_CENTRE, VDASH_ALIGN_RIGHT };
+
+static inline void vdash_text_at(uint8_t* rgba, int bw, int bh, const VdashFont* f, int x, int y, const char* str,
+                                 VdashRgb c, int track, int align) {
+    int w = vdash_text_w(f, str, track);
+    if (align == VDASH_ALIGN_CENTRE) x -= w / 2;
+    if (align == VDASH_ALIGN_RIGHT) x -= w;
+    vdash_text(rgba, bw, bh, f, x, y, str, c, track);
+}
+
+/*
+ * Page layout in a visible area of w x h (y from the top of the area). Made
+ * for the sport view (410 x 308); y positions scale with h, so the classic
+ * (480 x 300) and large (733 x 308) views use the same layout, wider.
+ */
+struct VdashGlass {
+    int bar_x, bar_y, bar_w, bar_h;   /* vertical level bar; bar_w 0 for a plain page */
+    int text_x;                       /* left edge of the text */
+    int label_y;
+    const VdashFont* value_font;
+    int value_y, value_w, unit_x, unit_y;
+    const VdashFont* unit_font;
+    int caption_y, names_y, values_y; /* fuel: blend table */
+    const VdashFont* table_font;
+    int cols, col_w;
+    int note_y, range_y;              /* temperature and battery */
+    int marks_x, marks_y, mark_step;  /* page marks down the right edge */
 };
 
-static inline VdashLayout vdash_layout_page(int w, int h, const char* label, const char* value, const char* unit,
-                                            int pages) {
-    VdashLayout L;
+static inline int vdash_sy(int y, int h) { return (y * h + 154) / 308; }
+
+static inline VdashGlass vdash_layout(int w, int h, int style, const char* value, const char* unit, int blends,
+                                      int pages) {
+    static const VdashFont* const kBig[4] = { &kVdashBIG96, &kVdashBIG80, &kVdashBIG64, &kVdashBIG48 };
+    static const VdashFont* const kVal[3] = { &kVdashVAL26, &kVdashVAL22, &kVdashVAL18 };
+    VdashGlass L;
     memset(&L, 0, sizeof(L));
-    int margin = 12;
-    L.label_scale = cluster_clamp(h / 70, 2, 4);
-    while (L.label_scale > 1 && vdash_text_w(label, L.label_scale) > w - 2 * margin) L.label_scale--;
-    L.label_y = margin;
-    L.dot_size = cluster_clamp(h / 45, 4, 8);
-    L.dot_gap = L.dot_size * 2;
-    int dots_w = pages > 1 ? pages * L.dot_size + (pages - 1) * L.dot_gap : 0;
-    L.dots_x = (w - dots_w) / 2;
-    L.dots_y = h - margin - L.dot_size;
-    int top = L.label_y + 7 * L.label_scale + margin;
-    int bottom = (pages > 1 ? L.dots_y : h) - margin;
-    int avail_h = bottom - top;
-    int unit_len = (int)strlen(unit);
-    int best = 1;
-    for (int s = 1; s <= 24; s++) {
-        int us = s / 2 > 1 ? s / 2 : 1;
-        int vw = vdash_text_w(value, s) + (unit_len ? 2 * s + vdash_text_w(unit, us) : 0);
-        if (vw <= w - 2 * margin && 7 * s <= avail_h) best = s;
+    L.marks_x = w - 13;
+    L.mark_step = pages > 1 ? cluster_clamp((h - 60) / pages, 6, 16) : 0;
+    L.marks_y = h / 2 - (pages - 1) * L.mark_step / 2;
+    if (style != VDASH_PLAIN) {
+        L.bar_x = 24; L.bar_w = 4;
+        L.bar_y = vdash_sy(40, h); L.bar_h = h - 2 * L.bar_y;
+        L.text_x = 56;
+    } else {
+        L.text_x = 32;
     }
-    L.value_scale = best;
-    L.unit_scale = best / 2 > 1 ? best / 2 : 1;
-    int vw = vdash_text_w(value, best);
-    int total = vw + (unit_len ? 2 * best + vdash_text_w(unit, L.unit_scale) : 0);
-    L.value_x = (w - total) / 2;
-    L.value_y = top + (avail_h - 7 * best) / 2;
-    L.unit_x = L.value_x + vw + 2 * best;
-    L.unit_y = L.value_y + 7 * best - 7 * L.unit_scale;
+    int right = w - 26;
+    L.label_y = vdash_sy(34, h);
+    L.value_y = vdash_sy(style == VDASH_PLAIN ? 100 : 70, h);
+    for (int i = 0; i < 4; i++) {
+        L.value_font = kBig[i];
+        L.unit_font = i < 2 ? &kVdashUNIT28 : &kVdashUNIT20;
+        L.value_w = vdash_text_w(L.value_font, value, 0);
+        int uw = unit[0] ? 6 + vdash_text_w(L.unit_font, unit, 0) : 0;
+        if (L.text_x - 4 + L.value_w + uw <= right) break;
+    }
+    L.unit_x = L.text_x - 4 + L.value_w + 6;
+    L.unit_y = L.value_y + 4;
+    if (style == VDASH_FUEL) {
+        L.caption_y = vdash_sy(186, h);
+        L.names_y = L.caption_y + 22;
+        L.values_y = L.caption_y + 42;
+        L.cols = blends > 0 ? blends : 1;
+        L.col_w = (w - L.text_x - 16) / L.cols;
+        int i = w > 600 ? 0 : 1;
+        while (i < 2 && vdash_text_w(kVal[i], "14.8", 0) > L.col_w - 6) i++;
+        L.table_font = kVal[i];
+    } else if (style != VDASH_PLAIN) {
+        L.note_y = vdash_sy(200, h);
+        L.range_y = vdash_sy(228, h);
+    }
     return L;
 }
 
-static inline void vdash_draw_str(uint8_t* rgba, int bw, int bh, int x0, int y0, int scale,
-                                  const char* str, uint8_t r, uint8_t g, uint8_t b) {
-    int cx = x0;
-    for (const char* p = str; *p && cx + 5 * scale <= bw; p++) {
-        const uint8_t* gl = vdash_glyph(*p);
-        for (int y = 0; y < 7; y++) {
-            for (int x = 0; x < 5; x++) {
-                if (!(gl[y] & (1 << (4 - x)))) continue;
-                for (int dy = 0; dy < scale; dy++) {
-                    int py = y0 + y * scale + dy;
-                    if (py < 0 || py >= bh) continue;
-                    for (int dx = 0; dx < scale; dx++) {
-                        int px = cx + x * scale + dx;
-                        if (px < 0 || px >= bw) continue;
-                        uint8_t* d = rgba + (py * bw + px) * 4;
-                        d[0] = r; d[1] = g; d[2] = b; d[3] = 255;
-                    }
-                }
-            }
-        }
-        cx += 6 * scale;
-    }
-}
-
-static inline void vdash_fill(uint8_t* rgba, int bw, int bh, int x0, int y0, int w, int h,
-                              uint8_t r, uint8_t g, uint8_t b) {
-    for (int y = y0; y < y0 + h; y++) {
-        if (y < 0 || y >= bh) continue;
-        for (int x = x0; x < x0 + w; x++) {
-            if (x < 0 || x >= bw) continue;
-            uint8_t* d = rgba + (y * bw + x) * 4;
-            d[0] = r; d[1] = g; d[2] = b; d[3] = 255;
+/* Background: black with a faint lift in the middle, like the cockpit's glass. */
+static inline void vdash_background(uint8_t* rgba, int bw, int bh) {
+    int cx = bw / 2, cy = bh / 2;
+    int rx = bw / 2 + 40, ry = bh / 2 + 30;
+    for (int y = 0; y < bh; y++) {
+        int dy = ((y - cy) * 256) / ry;
+        for (int x = 0; x < bw; x++) {
+            int dx = ((x - cx) * 256) / rx;
+            int d = (dx * dx + dy * dy) >> 8;   /* 0 centre .. 256 edge */
+            int v = d >= 256 ? 0 : (18 * (256 - d)) >> 8;
+            uint8_t* p = rgba + (y * bw + x) * 4;
+            p[0] = (uint8_t)v; p[1] = (uint8_t)v; p[2] = (uint8_t)(v + v / 6); p[3] = 255;
         }
     }
 }
 
-/* Renders the current page into rgba (bw x bh, black). */
+/* Level bar from the bottom; f 0..1, mark -1 for none (a red line at that level). */
+static inline void vdash_level_bar(uint8_t* rgba, int bw, int bh, const VdashGlass* L, int known, double f,
+                                   VdashRgb c, double mark) {
+    vdash_fill(rgba, bw, bh, L->bar_x, L->bar_y, L->bar_w, L->bar_h, kVdashDim);
+    for (int i = 0; i <= 4; i++) {
+        int y = L->bar_y + (L->bar_h * i) / 4;
+        vdash_fill(rgba, bw, bh, L->bar_x + L->bar_w + 6, y, 6, 1, kVdashDim);
+    }
+    if (mark >= 0.0) {
+        int y = L->bar_y + (int)(L->bar_h * (1.0 - mark) + 0.5);
+        vdash_fill(rgba, bw, bh, L->bar_x - 5, y, L->bar_w + 19, 2, kVdashRed);
+    }
+    if (!known) return;
+    f = f < 0.0 ? 0.0 : (f > 1.0 ? 1.0 : f);
+    int fh = (int)(L->bar_h * f + 0.5);
+    vdash_fill(rgba, bw, bh, L->bar_x, L->bar_y + L->bar_h - fh, L->bar_w, fh, c);
+    vdash_dot(rgba, bw, bh, L->bar_x + L->bar_w / 2, L->bar_y + L->bar_h - fh, 5, kVdashWhite);
+}
+
+static inline void vdash_head(const VdashState* s, const VdashGlass* L, uint8_t* rgba, int bw, int bh,
+                              const char* label, int idx, const char* val, const char* unit, VdashRgb vc,
+                              VdashRgb uc) {
+    vdash_text(rgba, bw, bh, &kVdashTEXT15, L->text_x, L->label_y, label, kVdashGrey, 3);
+    vdash_text(rgba, bw, bh, L->value_font, L->text_x - 4, L->value_y, val, vc, 0);
+    if (unit[0]) vdash_text(rgba, bw, bh, L->unit_font, L->unit_x, L->unit_y, unit, uc, 0);
+    for (int i = 0; s->page_count > 1 && i < s->page_count; i++) {
+        int y = L->marks_y + i * L->mark_step;
+        if (i == idx) vdash_fill(rgba, bw, bh, L->marks_x - 1, y - 5, 4, 10, kVdashWhite);
+        else vdash_fill(rgba, bw, bh, L->marks_x, y - 3, 2, 6, kVdashDim);
+    }
+}
+
+/* Fuel: level, then per blend the litres of ethanol fuel to add. "fuel LOW": amber below LOW %. */
+static inline void vdash_render_fuel(const VdashState* s, int idx, uint8_t* rgba, int bw, int bh) {
+    const VdashPage* pg = &s->pages[idx];
+    char val[24];
+    double level = 0.0;
+    int known = vdash_format_page(s, idx, val, sizeof(val)) && vdash_page_value(s, idx, &level);
+    const char* unit = known ? pg->unit : "";
+    int low = known && pg->param_count > 0 && level < pg->param[0];
+    VdashGlass L = vdash_layout(bw, bh, VDASH_FUEL, val, unit, s->blend_count, s->page_count);
+    vdash_level_bar(rgba, bw, bh, &L, known, level / 100.0, low ? kVdashAmber : kVdashGreen, -1.0);
+    vdash_head(s, &L, rgba, bw, bh, pg->label, idx, val, unit, !known ? kVdashGrey : (low ? kVdashAmber : kVdashWhite),
+               low ? kVdashAmber : kVdashGrey);
+
+    char cap[32];
+    if (s->pour_pct > 0.0) snprintf(cap, sizeof(cap), "E%d TO ADD", (int)(s->pour_pct + 0.5));
+    else snprintf(cap, sizeof(cap), "ETHANOL TO ADD");
+    vdash_text(rgba, bw, bh, &kVdashCAP11, L.text_x, L.caption_y, cap, kVdashGrey, 3);
+    vdash_text_at(rgba, bw, bh, &kVdashCAP11, bw - 22, L.caption_y, "LITRES", kVdashDim, 3, VDASH_ALIGN_RIGHT);
+    for (int b = 0; b < s->blend_count; b++) {
+        char head[8], e_txt[12];
+        snprintf(head, sizeof(head), "E%d", s->blends[b]);
+        double el = 0.0;
+        int ok = known && vdash_blend_add(s->tank_l, level, s->blends[b], s->pour_pct, s->pump_pct, &el);
+        if (ok) vdash_format_litres(el, e_txt, sizeof(e_txt));
+        else snprintf(e_txt, sizeof(e_txt), "-");
+        int x = L.text_x + b * L.col_w;
+        vdash_text(rgba, bw, bh, &kVdashTEXT13, x, L.names_y, head, ok ? kVdashGrey : kVdashDim, 0);
+        vdash_text(rgba, bw, bh, L.table_font, x, L.values_y, e_txt, ok ? kVdashWhite : kVdashDim, 0);
+    }
+}
+
+/* Shows a limit or range number without needless decimals ("110", "12", "12.5"). */
+static inline void vdash_num(double v, char* out, size_t n) {
+    long t = (long)(v * 10.0 + (v < 0 ? -0.5 : 0.5));
+    if (t % 10 == 0) snprintf(out, n, "%ld", t / 10);
+    else snprintf(out, n, "%s%ld.%ld", t < 0 ? "-" : "", labs(t) / 10, labs(t) % 10);
+}
+
+/*
+ * Temperature ("temp HOT [MIN MAX]") and battery ("battery LOW [MIN MAX]"):
+ * the bar spans MIN to MAX with a red line at the limit; past the limit the
+ * value, the bar and the note turn red.
+ */
+static inline void vdash_render_limit(const VdashState* s, int idx, uint8_t* rgba, int bw, int bh) {
+    const VdashPage* pg = &s->pages[idx];
+    int is_temp = pg->style == VDASH_TEMP;
+    double limit = pg->param[0], lo = pg->param[1], hi = pg->param[2];
+    char val[24];
+    double v = 0.0;
+    int known = vdash_format_page(s, idx, val, sizeof(val)) && vdash_page_value(s, idx, &v);
+    int warn = known && (is_temp ? v >= limit : v < limit);
+    const char* unit = known ? pg->unit : "";
+    VdashGlass L = vdash_layout(bw, bh, pg->style, val, unit, 0, s->page_count);
+    vdash_level_bar(rgba, bw, bh, &L, known, (v - lo) / (hi - lo), warn ? kVdashRed : kVdashGreen,
+                    (limit - lo) / (hi - lo));
+    vdash_head(s, &L, rgba, bw, bh, pg->label, idx, val, unit, !known ? kVdashGrey : (warn ? kVdashRed : kVdashWhite),
+               warn ? kVdashRed : kVdashGrey);
+
+    char shown_unit[VDASH_UNIT + 2], lim[24], a[24], b[24], line[96];
+    snprintf(shown_unit, sizeof(shown_unit), "%s%s", pg->unit[0] ? " " : "", pg->unit);
+    vdash_num(limit, lim, sizeof(lim));
+    vdash_num(lo, a, sizeof(a));
+    vdash_num(hi, b, sizeof(b));
+    snprintf(line, sizeof(line), is_temp ? "Hot from %s%s" : "Low below %s%s", lim, shown_unit);
+    vdash_dot(rgba, bw, bh, L.text_x + 4, L.note_y + 6, 4, kVdashRed);
+    vdash_text(rgba, bw, bh, &kVdashTEXT15, L.text_x + 16, L.note_y, line, warn ? kVdashRed : kVdashGrey, 0);
+    snprintf(line, sizeof(line), "Scale %s - %s%s", a, b, shown_unit);
+    vdash_text(rgba, bw, bh, &kVdashTEXT13, L.text_x + 16, L.range_y, line, kVdashDim, 0);
+}
+
+/* Renders the current page into rgba (bw x bh). */
 static inline void vdash_render(const VdashState* s, uint8_t* rgba, int bw, int bh) {
-    memset(rgba, 0, (size_t)bw * (size_t)bh * 4);
-    for (int i = 0; i < bw * bh; i++) rgba[i * 4 + 3] = 255;
+    vdash_background(rgba, bw, bh);
     if (s->page_count <= 0) return;
     int idx = vdash_page_index(s);
     const VdashPage* pg = &s->pages[idx];
+    if (pg->style == VDASH_FUEL) { vdash_render_fuel(s, idx, rgba, bw, bh); return; }
+    if (pg->style == VDASH_TEMP || pg->style == VDASH_BATTERY) { vdash_render_limit(s, idx, rgba, bw, bh); return; }
     char val[24];
     int known = vdash_format_page(s, idx, val, sizeof(val));
     const char* unit = known ? pg->unit : "";
-    VdashLayout L = vdash_layout_page(bw, bh, pg->label, val, unit, s->page_count);
-    vdash_draw_str(rgba, bw, bh, (bw - vdash_text_w(pg->label, L.label_scale)) / 2, L.label_y, L.label_scale,
-                   pg->label, 125, 135, 150);
-    uint8_t c = known ? 255 : 110;
-    vdash_draw_str(rgba, bw, bh, L.value_x, L.value_y, L.value_scale, val, c, c, c);
-    if (unit[0]) vdash_draw_str(rgba, bw, bh, L.unit_x, L.unit_y, L.unit_scale, unit, 160, 170, 185);
-    if (s->page_count > 1) {
-        for (int i = 0; i < s->page_count; i++) {
-            uint8_t d = i == idx ? 255 : 70;
-            vdash_fill(rgba, bw, bh, L.dots_x + i * (L.dot_size + L.dot_gap), L.dots_y, L.dot_size, L.dot_size, d, d, d);
-        }
-    }
+    VdashGlass L = vdash_layout(bw, bh, VDASH_PLAIN, val, unit, 0, s->page_count);
+    vdash_head(s, &L, rgba, bw, bh, pg->label, idx, val, unit, known ? kVdashWhite : kVdashGrey, kVdashGrey);
 }
 
 #ifndef FUEL_OVERLAY_NO_GL
@@ -505,7 +761,12 @@ static inline int vdash_draw(int win_w, int win_h, uint64_t now_us) {
     }
     vdash_poll(&g_vdash, now_us);
     vdash_poll_peek(&g_vdash, VDASH_PEEK_PATH);
-    cluster_view_poll(&g_cluster_view, now_us);
+    if (cluster_view_poll(&g_cluster_view, now_us) || last_view == -1) {
+        static const char* kViewName[CLUSTER_VIEW_COUNT] = { "large", "classic", "sport" };
+        ClusterRect r = g_cluster_view.rect[g_cluster_view.view];
+        fprintf(stderr, "vehlog-dash: cockpit view %s (from %s), area %d,%d,%d,%d\n",
+                kViewName[g_cluster_view.view], CLUSTER_VIEW_PATH, r.left, r.top, r.right, r.bottom);
+    }
     int page = vdash_page_index(&g_vdash);
     if (page == last_page && g_vdash.counter == last_ctr && g_cluster_view.view == last_view &&
         now_us - last_draw_us < 500000ULL) {

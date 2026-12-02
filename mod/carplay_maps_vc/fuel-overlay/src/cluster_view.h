@@ -5,8 +5,10 @@
  *
  * The cockpit draws its own panels (car status, dials, top and bottom bars)
  * over the map window, and which parts it covers depends on the view chosen
- * with the steering wheel VIEW button. That button is not passed to the MMI,
- * so the view is chosen in GEM and kept in /mnt/persist/clustermap_view.
+ * with the steering wheel VIEW button. VEHLOG.jar keeps it in
+ * /mnt/persist/clustermap_view: the cockpit reports large map on or off with
+ * each press (TelemetryExtra.cockpitPresentation); sport or classic comes
+ * from GEM or from holding OK while the instrument menu shows.
  *
  * Rectangles are left,top,right,bottom in window pixels, measured from photos
  * of an Audi RS3 8V2 (MHI2_ER_AU37x_P5169) cockpit. Override them in
@@ -65,8 +67,11 @@ static inline ClusterRect cluster_rect_make(int l, int t, int r, int b) {
 static inline void cluster_view_defaults(ClusterViewState* s) {
     /* Large view (small dials in the corners): measured, IMG_1112/1114. */
     s->rect[CLUSTER_VIEW_LARGE] = cluster_rect_make(354, 76, 1087, 384);
-    /* Sport view (large centre rev counter): the box left of it, IMG_1116. */
-    s->rect[CLUSTER_VIEW_SPORT] = cluster_rect_make(25, 61, 512, 367);
+    /* Sport view (large centre rev counter): the box left of it. Right edge
+     * stops before the rev counter (about x 477 at its widest, IMG_1231-1233);
+     * left edge clear of the display's cut corners; bottom above the street
+     * name box (about y 385). */
+    s->rect[CLUSTER_VIEW_SPORT] = cluster_rect_make(60, 72, 470, 380);
     /* Classic view: not measured yet; the centre between the two dials. */
     s->rect[CLUSTER_VIEW_CLASSIC] = cluster_rect_make(480, 70, 960, 370);
 }

@@ -30,6 +30,11 @@
             VehLog.viewCount++;
             VehLog.oilView = v == null ? "null/v" + validFlag
                     : "oilTemp" + opt(v.oilTemperature) + " oilTempValue" + opt(v.oilTemperatureValue) + " v" + validFlag;
+            // Which values the cockpit offers the head unit: tells whether a
+            // missing coolant value is unsupported (state 0) or just not sent.
+            VehLog.line("kombi offers: coolantTemp" + (v == null ? "-" : opt(v.coolantTemperature)) + " outsideTemp"
+                    + (v == null ? "-" : opt(v.outsideTemperature)) + " " + VehLog.oilView);
+            VehLog.line("kombi view options: " + v);
         } catch (Throwable e) {
             VehLog.lastError = "view: " + e;
         }

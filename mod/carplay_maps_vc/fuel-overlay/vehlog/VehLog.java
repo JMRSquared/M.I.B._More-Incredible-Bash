@@ -116,6 +116,7 @@ public final class VehLog implements Runnable {
                 if (new File(OFF).exists()) {
                     line("off switch found, stopping");
                     Catalog.write(true);
+                    Trace.tick(Long.MAX_VALUE);
                     Listen.shutdown();
                     flush();
                     return;
@@ -181,6 +182,7 @@ public final class VehLog implements Runnable {
                     Listen.tick(lbc, now);
                 }
                 Catalog.write(false);
+                Trace.tick(now);
                 String err = lastError;
                 if (err != null) {
                     lastError = null;

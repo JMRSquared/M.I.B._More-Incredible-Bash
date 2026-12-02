@@ -27,11 +27,18 @@ import org.osgi.framework.ServiceReference;
  * cockpit (CombiBAPListener.setMapScale zooms only for n != 0 and always
  * sends the status) but the map behind does not zoom.
  *
- * PEEK_FILE holds "<events> <position>". cluster_screen.sh opens the menu on
- * a new event and closes it MENU_MS after the last; vehlog-dash shows the
- * page at <position>. The first step opens the menu on the page last seen;
- * steps in the next SETTLE_MS (while the menu appears) keep it open without
- * moving; after that each step moves one page in its direction.
+ * PEEK_FILE holds "<events> <position> <open>". cluster_screen.sh shows the
+ * menu while <open> is 1; vehlog-dash shows the page at <position>. The first
+ * step opens the menu on the page last seen; steps in the next SETTLE_MS
+ * (while the menu appears) do not move it; after that each step moves one
+ * page in its direction. The menu stays open until a short press of the
+ * steering-wheel OK button (TelemetryExtra calls close()): a timer closed it
+ * while the driver was still reading.
+ *
+ * Every other call the cockpit makes on the navigation listener is logged
+ * (each distinct call once, at most LOG_CALLS lines). A VIEW press arrives as
+ * setMapPresentation(largeMapView, leftSideMenuOpen, rightSideMenuOpen); it
+ * goes to TelemetryExtra.cockpitPresentation so the menu follows the view.
  *
  * The field is written directly: the public setter also tells the BAP
  * module the service changed, which would resync the cockpit.
@@ -44,8 +51,9 @@ final class ScrollPeek implements InvocationHandler {
     private static final String FIELD = "appServiceListener";
     static final String PEEK_FILE = "/tmp/clustermap_peek";
     static final String MENU_OK = "/tmp/clustermap_menu_ok";
-    static final long MENU_MS = 5000L;
     static final long SETTLE_MS = 1200L;
+    private static final int LOG_CALLS = 300;
+    private static final int LOG_ARGS = 160;
 
     private static Object installed;
     private static long lastCheck;
@@ -54,9 +62,13 @@ final class ScrollPeek implements InvocationHandler {
     private static int steps;
     private static int lastSteps;
     private static int position;
-    private static long lastStepMs;
     private static long openedMs;
     private static int swallowed;
+    private static boolean menuOpen;
+    private static int closes;
+    private static final java.util.Hashtable callsSeen = new java.util.Hashtable();
+    private static int callsLogged;
+    private static int calls;
     private static String state = "not started";
     private static String lastLogged = "";
 
@@ -185,7 +197,18 @@ final class ScrollPeek implements InvocationHandler {
     }
 
     public Object invoke(Object proxy, Method m, Object[] args) throws Throwable {
-        if (args != null && args.length == 1 && m.getName().equals("setMapScale")) {
+        boolean scale = args != null && args.length == 1 && m.getName().equals("setMapScale");
+        if (!scale) {
+            logCall(m.getName(), args);
+        }
+        if (args != null && args.length == 3 && m.getName().equals("setMapPresentation")) {
+            try {
+                TelemetryExtra.cockpitPresentation(((Boolean) args[0]).booleanValue(),
+                        ((Boolean) args[1]).booleanValue(), ((Boolean) args[2]).booleanValue());
+            } catch (Throwable ignored) {
+            }
+        }
+        if (scale) {
             boolean menu = false;
             try {
                 menu = rolled(((Integer) args[0]).intValue(), System.currentTimeMillis(),
@@ -208,23 +231,77 @@ final class ScrollPeek implements InvocationHandler {
         }
     }
 
+    /** Each distinct call (name and arguments) once, so a VIEW press shows up as a new line. */
+    private static void logCall(String name, Object[] args) {
+        calls++;
+        if (callsLogged >= LOG_CALLS) {
+            return;
+        }
+        try {
+            StringBuffer b = new StringBuffer(name).append('(');
+            for (int i = 0; args != null && i < args.length; i++) {
+                if (i > 0) {
+                    b.append(", ");
+                }
+                b.append(String.valueOf(args[i]));
+            }
+            b.append(')');
+            String s = b.length() > LOG_ARGS ? b.toString().substring(0, LOG_ARGS) + "..." : b.toString();
+            synchronized (callsSeen) {
+                if (callsSeen.containsKey(s)) {
+                    return;
+                }
+                callsSeen.put(s, s);
+                callsLogged++;
+            }
+            VehLog.line("navcall: " + s);
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** Records one roller event; true when the instrument menu takes it (the map must not zoom). */
-    static boolean rolled(int n, long now, boolean menuOk) {
-        boolean open = lastStepMs != 0L && now - lastStepMs >= 0L && now - lastStepMs < MENU_MS;
-        if (!open) {
+    static synchronized boolean rolled(int n, long now, boolean menuOk) {
+        if (!menuOk) {
+            menuOpen = false;
+        } else if (!menuOpen && n == 0) {
+            // Not a turn: the cockpit asks for the scale after a VIEW press
+            // (vehlog.log 02-02). Passed on as it is; the menu stays shut.
+            return false;
+        } else if (!menuOpen) {
+            menuOpen = true;
             openedMs = now;
-            VehLog.line("peek: roller turned (" + n + "), menu " + (menuOk ? "open" : "not available") + " on page "
-                    + position);
+            VehLog.line("peek: roller turned (" + n + "), menu open on page " + position);
         } else if (now - openedMs >= SETTLE_MS && n != 0) {
             position += n > 0 ? 1 : -1;
         }
-        lastStepMs = now;
         steps++;
         lastSteps = n;
+        writePeek();
+        return menuOk;
+    }
+
+    static synchronized boolean isOpen() {
+        return menuOpen;
+    }
+
+    /**
+     * Short OK press: closes the menu. The file is written even when this JVM
+     * did not open the menu, so a menu left open by an HMI restart closes too.
+     */
+    static synchronized void close() {
+        if (menuOpen) {
+            closes++;
+            VehLog.line("peek: OK pressed, menu closed on page " + position);
+        }
+        menuOpen = false;
+        writePeek();
+    }
+
+    private static void writePeek() {
         FileOutputStream out = null;
         try {
             out = new FileOutputStream(PEEK_FILE);
-            out.write((steps + " " + position + "\n").getBytes("ISO-8859-1"));
+            out.write((steps + " " + position + " " + (menuOpen ? 1 : 0) + "\n").getBytes("ISO-8859-1"));
         } catch (Throwable ignored) {
         } finally {
             if (out != null) {
@@ -234,11 +311,11 @@ final class ScrollPeek implements InvocationHandler {
                 }
             }
         }
-        return menuOk;
     }
 
     static String stats() {
         return "peek: " + state + " wraps=" + wraps + " rollerEvents=" + steps + " lastSteps=" + lastSteps
-                + " page=" + position + " answeredWithoutZoom=" + swallowed;
+                + " page=" + position + " open=" + menuOpen + " closedByOk=" + closes + " answeredWithoutZoom="
+                + swallowed + " navCalls=" + calls + " navCallsLogged=" + callsLogged;
     }
 }

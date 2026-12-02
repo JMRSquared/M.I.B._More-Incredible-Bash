@@ -766,6 +766,10 @@ script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_carplay_mirror_off.sh"
     label   "15. Uninstall CarPlay cockpit (needs reboot)"
 
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/clustermap_carplay_dongle.sh"
+    label   "16. CarPlay cockpit: dongle only, stock CarPlay (needs reboot)"
+
 ###########################################################################################
 #
 # Main -> M.I.B. -> CarPlay -> Maps in VC -> mib_cluster_map -> Porting & Views

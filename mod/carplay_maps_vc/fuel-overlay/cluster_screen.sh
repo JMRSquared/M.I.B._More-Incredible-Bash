@@ -4,12 +4,14 @@
 #   native   the car's own map (no player runs; the cockpit shows its map)
 #   carplay  the CarPlay picture (stream-player), only while CarPlay streams
 #
-# and the instrument menu (vehlog-dash) shows over either only for
-# PEEK_SECONDS after a turn of the steering-wheel roller: VEHLOG.jar
-# (ScrollPeek) writes the cockpit's roller events and the page position to
-# /tmp/clustermap_peek, and each new event starts the time again. The menu
-# never stays on. While MENU_OK exists, roller steps only drive the menu (the
-# map behind does not zoom); it is removed whenever the menu cannot be shown.
+# and the instrument menu (vehlog-dash) shows over either from a turn of the
+# steering-wheel roller until a short press of the OK button: VEHLOG.jar
+# (ScrollPeek) writes "<events> <position> <open>" to /tmp/clustermap_peek
+# and the menu shows while <open> is 1. There is no timer; the driver closes
+# it. A file from an older VEHLOG.jar has no <open>: the menu then shows for
+# PEEK_SECONDS after each roller event, as before. While MENU_OK exists,
+# roller steps only drive the menu (the map behind does not zoom); it is
+# removed whenever the menu cannot be shown.
 #
 # CarPlay has two sources. A wired iPhone opens CarPlay's cockpit screen
 # (stream 111, the real cockpit map, port 19820, mibr-carplay111.state). A
@@ -201,8 +203,11 @@ trap 'exit 0' 1 2 15
 log "started; waiting ${START_DELAY}s for the cockpit, first screen: $START_MODE"
 sleep "$START_DELAY"
 case "`cat "$MODE_FILE" 2>/dev/null`" in native|carplay) ;; *) set_mode "$START_MODE" "boot" ;; esac
+# What the file says at start was written before this boot or HMI start:
+# the menu opens only on a change.
 PEEK_SEEN=`cat "$PEEK_FILE" 2>/dev/null`
 PEEK_UNTIL=0
+MENU_OPEN=0
 if [ -x "$DASH" ]; then
     : > "$MENU_OK"
 else
@@ -235,16 +240,25 @@ while :; do
     MODE=`read_mode`
     [ "$MODE" = carplay ] && [ $WAS_UP -eq 0 ] && { set_mode native "CarPlay not connected"; MODE=native; }
 
-    # A roller turn: the instrument menu for PEEK_SECONDS from the last step.
+    # The instrument menu: open from a roller turn until OK closes it.
     P=`cat "$PEEK_FILE" 2>/dev/null`
     if [ -n "$P" ] && [ "$P" != "$PEEK_SEEN" ]; then
         PEEK_SEEN=$P
-        if [ $PEEK_OFF -eq 0 ]; then
-            [ `now_s` -lt $PEEK_UNTIL ] || log "roller turned: instrument menu open"
+        set -- $P
+        if [ $# -ge 3 ]; then
+            if [ "$3" = 1 ] && [ $MENU_OPEN -eq 0 ]; then
+                log "roller turned: instrument menu open"
+            elif [ "$3" != 1 ] && [ $MENU_OPEN -eq 1 ]; then
+                log "OK pressed: instrument menu closed"
+            fi
+            [ "$3" = 1 ] && MENU_OPEN=1 || MENU_OPEN=0
+            PEEK_UNTIL=0
+        elif [ $PEEK_OFF -eq 0 ]; then
+            [ `now_s` -lt $PEEK_UNTIL ] || log "roller turned: instrument menu open (older VEHLOG.jar, ${PEEK_SECONDS}s)"
             PEEK_UNTIL=`expr \`now_s\` + $PEEK_SECONDS`
         fi
     fi
-    if [ $PEEK_OFF -eq 0 ] && [ `now_s` -lt $PEEK_UNTIL ]; then
+    if [ $PEEK_OFF -eq 0 ] && { [ $MENU_OPEN -eq 1 ] || [ `now_s` -lt $PEEK_UNTIL ]; }; then
         MODE=dash
     fi
 

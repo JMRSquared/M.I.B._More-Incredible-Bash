@@ -125,6 +125,8 @@ usage()
     echo "                    while that jar is active."
     echo "  --no-navignore    do not add the NavActiveIgnore patch when it is missing"
     echo "  --no-carplay      install the Android Auto map only, not the CarPlay map"
+    echo "  --carplay-mirror  CarPlay cockpit: wired map, wireless dongle mirrored"
+    echo "  --carplay-dongle  CarPlay mirror only, CarPlay settings left stock (for dongles)"
     echo "  --no-second-sink  register no second video service"
     echo "  --no-inject-meta  write no display_id/display_type fields"
     echo
@@ -256,6 +258,7 @@ while [ $# -gt 0 ]; do
         --no-navignore) KEEP_NAVIGNORE=1; shift ;;
         --no-carplay) CARPLAY=0; shift ;;
         --carplay-mirror) CARPLAY=1; CARPLAY_MIRROR=1; shift ;;
+        --carplay-dongle) CARPLAY=1; CARPLAY_MIRROR=1; CARPLAY_NO_HYBRID=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -527,22 +530,31 @@ fi
 # firewall rule are left out, for wireless adapters that do not get along
 # with them (#55, #56). The same as --no-carplay, from the card.
 CARPLAY_MIRROR=${CARPLAY_MIRROR:-0}
+CARPLAY_NO_HYBRID=${CARPLAY_NO_HYBRID:-0}
 CP_CONF_VAL=`sed -n 's/^CLUSTERMAP_CARPLAY=\([01a-z]*\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
 if [ "$CP_CONF_VAL" = 0 ]; then
     CARPLAY=0
 elif [ "$CP_CONF_VAL" = mirror ]; then
     CARPLAY=1
     CARPLAY_MIRROR=1
+elif [ "$CP_CONF_VAL" = dongle ]; then
+    CARPLAY=1
+    CARPLAY_MIRROR=1
+    CARPLAY_NO_HYBRID=1
 fi
 # Mirror mode is the fallback for wireless dongles. Where this unit's CarPlay
 # library is one the cockpit-map hook knows, libcarplay_hybrid.so is used: the
 # hook offers the iPhone the cockpit screen (a wired iPhone opens it and gets
 # the real map) and the mirror serves the main screen for dongles, which never
 # open it. cluster_screen.sh picks which one the cockpit shows.
+# CLUSTERMAP_CARPLAY=dongle (--carplay-dongle) keeps the mirror only, with
+# CarPlay's /info stock: the cockpit-screen offer is what a smartBox-2173
+# dongle would not connect with (RS3 8V2, 2026-11-30), and the mirror alone
+# connected. A wired iPhone is then mirrored too.
 CARPLAY_HYBRID=0
 if [ "$CARPLAY_MIRROR" -eq 1 ]; then
     CARPLAY_PRELOAD=/mnt/app/eso/lib/gal_dualscreen/libcarplay_mirror.so
-    if [ "$AIRPLAY_ALLOWED" -eq 1 ] && [ -r "$CARD_ROOT/carplay/libcarplay_hybrid.so" ]; then
+    if [ "$CARPLAY_NO_HYBRID" -eq 0 ] && [ "$AIRPLAY_ALLOWED" -eq 1 ] && [ -r "$CARD_ROOT/carplay/libcarplay_hybrid.so" ]; then
         CARPLAY_HYBRID=1
         CARPLAY_PRELOAD=/mnt/app/eso/lib/gal_dualscreen/libcarplay_hybrid.so
     fi
@@ -885,6 +897,8 @@ elif [ "$CARPLAY_MIRROR" -eq 1 ]; then
             echo "Installed CarPlay ($CP_LIB) to: $PRELOAD_WRITE_DIR"
             if [ "$CARPLAY_HYBRID" -eq 1 ]; then
                 echo "CarPlay: wired iPhone gets the cockpit map; a wireless dongle gets the main-screen mirror."
+            elif [ "$CARPLAY_NO_HYBRID" -eq 1 ]; then
+                echo "CarPlay mirror only, CarPlay's own settings left stock (dongle mode): every phone is mirrored."
             else
                 echo "CarPlay mirror only: this unit's CarPlay library ($AIRPLAY_NOW bytes) is not one the cockpit-map hook knows."
             fi
