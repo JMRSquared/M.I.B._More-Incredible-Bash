@@ -1,24 +1,18 @@
-# Declare files that will always have LF line endings on checkout.
+# Line endings the head unit expects.
 /metainfo2.txt text eol=crlf
 /esd/*.esd text eol=crlf
 *.sh text eol=lf
-*.lua text eol=lf
-/apps/* text eol=lf
-/mod/model_db/* text eol=lf
-/config/* text eol=lf
 
-# Track binary files
-/apps/sbin/* -text -diff
-/apps/sbin/beta/* -text -diff
-*.pdf -text -diff
+# Binary files
+/setup/bin/* -text -diff
+/setup/gem/* -text -diff
 *.png -text -diff
-*/mod/gem/* -text -diff
 *.jar -text -diff
-*.gca -text -diff
 *.so -text -diff
 *.h264 -text -diff
-*/mib-cluster-map/stream-player -text -diff
-*/mib-cluster-map/profile_check -text -diff
-*/mib-cluster-map/hwcheck/nvprobe -text -diff
-*/fuel-overlay/bin/stream-player -text -diff
-*/fuel-overlay/bin/vehlog-dash -text -diff
+*.ttf -text -diff
+/carplay-cockpit/stream-player -text -diff
+/carplay-cockpit/profile_check -text -diff
+/carplay-cockpit/hwcheck/nvprobe -text -diff
+/cockpit-ui/bin/stream-player -text -diff
+/cockpit-ui/bin/vehlog-dash -text -diff
