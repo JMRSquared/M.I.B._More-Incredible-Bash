@@ -23,15 +23,53 @@ FACES = [
     ("BIG80", "TitilliumWeb-Light.ttf", 80, DIGITS),
     ("BIG64", "TitilliumWeb-Light.ttf", 64, DIGITS),
     ("BIG48", "TitilliumWeb-Light.ttf", 48, DIGITS),
-    ("UNIT28", "TitilliumWeb-Light.ttf", 28, ASCII),
-    ("UNIT20", "TitilliumWeb-Light.ttf", 20, ASCII),
-    ("VAL26", "TitilliumWeb-Light.ttf", 26, DIGITS),
-    ("VAL22", "TitilliumWeb-Light.ttf", 22, DIGITS),
-    ("VAL18", "TitilliumWeb-Light.ttf", 18, DIGITS),
-    ("TEXT15", "TitilliumWeb-Regular.ttf", 15, ASCII),
-    ("TEXT13", "TitilliumWeb-Regular.ttf", 13, ASCII),
-    ("CAP11", "TitilliumWeb-SemiBold.ttf", 11, ASCII),
+    ("BIG44", "TitilliumWeb-Light.ttf", 44, DIGITS),  # overview rows
+    ("UNIT28", "TitilliumWeb-Regular.ttf", 28, ASCII),
+    ("UNIT20", "TitilliumWeb-Regular.ttf", 20, ASCII),
+    # blend litres: one size for the whole row, the largest that fits; "L" at 3/5 of it
+    ("VAL26", "TitilliumWeb-Regular.ttf", 26, DIGITS),
+    ("VAL22", "TitilliumWeb-Regular.ttf", 22, DIGITS),
+    ("VAL20", "TitilliumWeb-Regular.ttf", 20, DIGITS),
+    ("VAL18", "TitilliumWeb-Regular.ttf", 18, DIGITS),
+    ("VAL16", "TitilliumWeb-Regular.ttf", 16, DIGITS),
+    ("VAL14", "TitilliumWeb-Regular.ttf", 14, DIGITS),
+    ("LIT15", "TitilliumWeb-Regular.ttf", 15, " L"),
+    ("LIT13", "TitilliumWeb-Regular.ttf", 13, " L"),
+    ("LIT12", "TitilliumWeb-Regular.ttf", 12, " L"),
+    ("LIT10", "TitilliumWeb-Regular.ttf", 10, " L"),
+    ("STATUS22", "TitilliumWeb-SemiBold.ttf", 22, ASCII),
+    ("STATUS18", "TitilliumWeb-SemiBold.ttf", 18, ASCII),  # overview columns
+    ("LABEL15", "TitilliumWeb-SemiBold.ttf", 15, ASCII),
+    ("SCALE13", "TitilliumWeb-SemiBold.ttf", 13, ASCII),
+    ("CAP12", "TitilliumWeb-SemiBold.ttf", 12, ASCII),
 ]
+
+
+SMOOTH_MAX_PX = 18  # at or below this size glyphs are drawn at 4x and scaled down
+SS = 4
+
+
+def glyph_smooth(big, ch):
+    """Unhinted glyph: hinting snaps each letter's side bearings to whole pixels on its own, which spaces
+    small capitals unevenly ("E THAN OL"). Drawn at 4x, the font's own spacing survives the scale-down."""
+    draw_ch = "°" if ch == "*" else ch
+    adv = big.getlength(draw_ch) / SS
+    if ch == " ":
+        return dict(w=0, h=0, x=0, y=0, adv=adv, data=b"")
+    pad = 8 * SS
+    size = int(big.size * 2) + 2 * pad
+    img = Image.new("L", (size, size), 0)
+    ox, oy = pad, size - pad - SS * 4   # pen at a multiple of SS so pixel cells line up
+    ImageDraw.Draw(img).text((ox, oy), draw_ch, font=big, fill=255, anchor="ls")
+    bb = img.getbbox()
+    if not bb:
+        return dict(w=0, h=0, x=0, y=0, adv=adv, data=b"")
+    l = (bb[0] - ox) // SS * SS + ox
+    t = (bb[1] - oy) // SS * SS + oy
+    r = (bb[2] - ox + SS - 1) // SS * SS + ox
+    b_ = (bb[3] - oy + SS - 1) // SS * SS + oy
+    small = img.crop((l, t, r, b_)).resize(((r - l) // SS, (b_ - t) // SS), Image.BOX)
+    return dict(w=small.width, h=small.height, x=(l - ox) // SS, y=(t - oy) // SS, adv=adv, data=small.tobytes())
 
 
 def glyph(font, ch):
@@ -64,9 +102,10 @@ def main():
     for name, fname, px, chars in FACES:
         font = ImageFont.truetype(os.path.join(FONTS, fname), px)
         cap = -font.getbbox("H", anchor="ls")[1]
+        big = ImageFont.truetype(os.path.join(FONTS, fname), px * SS) if px <= SMOOTH_MAX_PX else None
         gl, data = [], bytearray()
         for ch in chars:
-            g = glyph(font, ch)
+            g = glyph_smooth(big, ch) if big else glyph(font, ch)
             gl.append((len(data), g))
             data += g["data"]
         esc = chars.replace("\\", "\\\\").replace('"', '\\"')

@@ -165,6 +165,27 @@ cp /tmp/vehlog_telemetry $OUT/carplay/vehlog_telemetry.txt 2>/dev/null || true
 cp /mnt/persist/vehlog_listen.txt $OUT/carplay/vehlog_listen.txt 2>/dev/null || true
 cp /mnt/persist/vehlog_trace.log $OUT/carplay/vehlog_trace.log 2>/dev/null || true
 cp /mnt/persist/vehlog_trace.log.old $OUT/carplay/vehlog_trace.log.old 2>/dev/null || true
+# ExLAP (VEHLOG ExlapProbe): what the head unit's ExLAP server offers and the
+# values it sent. Read-only: open ports (the probe expects 25010), the server
+# process, and once a copy of the server and its ExLAP plugins so the URL
+# names can be read off the SD card.
+mkdir -p $OUT/exlap
+cp /mnt/persist/vehlog_exlap.log /mnt/persist/vehlog_exlap.log.old $OUT/exlap/ 2>/dev/null || true
+if [ $HAS_SLEEP = 1 ]; then
+    limited netstat.txt 20 netstat -an > $OUT/exlap/netstat.txt 2>&1
+else
+    netstat -an > $OUT/exlap/netstat.txt 2>&1
+fi
+grep -i -e rdiserver -e exlap $OUT/pidin_ar.txt > $OUT/exlap/processes.txt 2>&1
+if [ ! -e "$HERE/run_logs/exlap_server_files/rdiserver" ]; then
+    mkdir -p "$HERE/run_logs/exlap_server_files"
+    for F in rdiserver libexlap_plugin.so librdiserver_exlap_plugin.so librdiserver_sdis_plugin.so \
+             librdiserver_comm_forwarder_plugin.so; do
+        cp /eso/bin/apps/$F "$HERE/run_logs/exlap_server_files/" 2>/dev/null \
+            || cp /mnt/app/eso/bin/apps/$F "$HERE/run_logs/exlap_server_files/" 2>/dev/null || true
+    done
+    ls -l "$HERE/run_logs/exlap_server_files" > $OUT/exlap/server_files.txt 2>&1
+fi
 # The VEHLOG files live here: room left, so a full partition is seen early.
 { df -k /mnt/persist; ls -l /mnt/persist; } > $OUT/carplay/persist_space.txt 2>&1
 cp /tmp/vehlog-dash.log $OUT/carplay/vehlog-dash.log 2>/dev/null || true

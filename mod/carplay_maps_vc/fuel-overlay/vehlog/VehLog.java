@@ -170,6 +170,7 @@ public final class VehLog implements Runnable {
                         streetStarted = StreetBlank.start(bc);
                     }
                 }
+                ExlapProbe.maybeStart(now - t0);
                 if (ScrollPeek.due(now)) {
                     if (bc == null) {
                         bc = bundleContext();
@@ -203,6 +204,7 @@ public final class VehLog implements Runnable {
                     line("updates so far: oil=" + oilCount + " coolant=" + coolantCount + " dyn=" + dynCount + " view=" + viewCount);
                     line(TelemetryExtra.stats());
                     line(ScrollPeek.stats());
+                    line(ExlapProbe.stats());
                     line(Listen.stats());
                     line(Fuel.stats());
                     line("dyn raw: " + dynRaw);

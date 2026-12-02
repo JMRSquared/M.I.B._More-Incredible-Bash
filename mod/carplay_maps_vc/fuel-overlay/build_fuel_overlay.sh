@@ -108,6 +108,7 @@ case "$cmd" in
     cp "$HERE/vehlog/ScrollPeek.java" "$VL/src/local/vehlog/ScrollPeek.java"
     cp "$HERE/vehlog/Catalog.java" "$VL/src/local/vehlog/Catalog.java"
     cp "$HERE/vehlog/Trace.java" "$VL/src/local/vehlog/Trace.java"
+    cp "$HERE/vehlog/ExlapProbe.java" "$VL/src/local/vehlog/ExlapProbe.java"
     cp "$HERE/vehlog/keep_kombi.java" "$VL/build_tools/keep_kombi.java"
     cp "$HERE/vehlog/keep_vehicle.java" "$VL/build_tools/keep_vehicle.java"
     (
