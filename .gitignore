@@ -1,5 +1,5 @@
 # Build cache of the custom virtual cockpit UI (toolchain image, upstream clones)
-mod/carplay_maps_vc/fuel-overlay/.build/
+cockpit-ui/.build/
 
 *.bak
 .DS_Store
