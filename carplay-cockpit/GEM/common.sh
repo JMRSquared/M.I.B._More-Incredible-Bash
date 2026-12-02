@@ -162,7 +162,7 @@ nothing_installed()
 {
     echo "Nothing was installed. The green menu screen was added, which Uninstall"
     echo "removes. A software update from SD can also log fault B201A00 (Check"
-    echo "Software Version Management) in the head unit; see docs/Install.md."
+    echo "Software Version Management) in the head unit; see docs/troubleshooting.md."
 }
 
 # The head unit family, from the train name, for messages only.

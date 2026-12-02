@@ -95,7 +95,7 @@ if [ -r "$HERE/scripts/lib_unit.sh" ]; then
     unit_gal_check "$HERE"
     { echo "missing:$UNIT_MISSING"; echo "absent:$UNIT_ABSENT"; echo "$PROBE_OUT"; } > $OUT/unit_check.txt 2>&1
 fi
-# Which builds of the shell and text tools this unit has (docs/Unit-shell.md:
+# Which builds of the shell and text tools this unit has (docs/building.md:
 # the simulator runs other builds of sed, grep and awk). There is no common
 # version flag: GNU answers --version, the original awk -V or --version, and
 # QNX's own tools may answer none, so every one is tried, with no input, and

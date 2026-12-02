@@ -564,7 +564,7 @@ fi
 # map window, then DPI and insets. Used for "auto" in gal_dualscreen.conf
 # (#41) and, for the window, when the display manager does not list it (#15,
 # #19: a SEAT and a Skoda drew stripes in an 800x480 window). Values:
-# docs/Install.md.
+# gal_dualscreen.conf.
 
 # The cluster map window. The cluster's encoder expects the window it shows
 # to be this size; an 800x480 window on a cluster whose map window is, say,
@@ -1490,7 +1490,7 @@ NAVIGNORE_MARKER=/mnt/app/eso/hmi/lsd/.aacluster_navignore_added
 # firmware too, when the owner asks. It is the same jar the toolbox applies,
 # but done here it gets lsd.sh.before_* backups and is removed again by
 # uninstall. Off by default: on a firmware it does not fit, the centre screen
-# may not start (see docs/Install.md, Safety and recovery).
+# may not start (see docs/troubleshooting.md, Safety and recovery).
 NAVIGNORE_ASKED=`sed -n 's/^CLUSTERMAP_ADD_NAVIGNORE=\([01]\)[ 	]*$/\1/p' \
     "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
 # Never where profiles.conf says "nonavignore": with it, Android Auto stopped
@@ -1604,8 +1604,8 @@ else
             if ! train_has "$PROFILES" "$TRAIN" navignore; then
                 echo "            It changes the script that starts the centre screen, and is not"
                 echo "            added by itself here: if the screen stays black after the reboot, run"
-                echo "            this package's uninstall (an UNINSTALL file on the card, see"
-                echo "            docs/Install.md), which takes it out again."
+                echo "            CarPlay cockpit > Uninstall in the GEM menu (see"
+                echo "            docs/troubleshooting.md), which takes it out again."
             fi
             if [ ! -r "$NAVIGNORE_SRC" ]; then
                 echo "WARNING: the $NAVIGNORE_BUILD NavActiveIgnore build is not in this package; not added." >&2

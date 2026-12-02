@@ -49,7 +49,7 @@ x() {
 }
 echo "probe|1|`echo ${KSH_VERSION:-unknown}`"
 
-# set -e: which shapes stop a script (docs/Unit-shell.md rule 1, 2, 7)
+# set -e: which shapes stop a script (docs/building.md rule 1, 2, 7)
 c e_if_end       'X=0; if true; then [ "$X" = 1 ] && echo on; fi; echo ok'
 c e_else_end     'X=0; if false; then :; else [ "$X" = 1 ] && echo on; fi; echo ok'
 c e_case_end     'X=0; case a in a) [ "$X" = 1 ] && echo on ;; esac; echo ok'

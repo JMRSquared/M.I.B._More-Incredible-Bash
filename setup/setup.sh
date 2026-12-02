@@ -3,7 +3,7 @@
 # Derived from the M.I.B. launcher (copyright Mr-MIBonk and contributors).
 #
 # One-time setup of the VAG AutoTech x GOC GEM menu. The SD card update runs
-# it (Launcher/stuff.sh), and the GEM menu runs it again after a firmware
+# it (Launcher/stuff.sh) and the GEM menu runs it again after a firmware
 # update, which removes the menu link. It:
 #   1. turns Swdlautorun.txt off so the card does not start the update again
 #   2. updates GEM to 4.12 when the unit has a known older GEM
@@ -33,7 +33,7 @@ if [ -f $VOLUME/Swdlautorun.txt ]; then
 fi
 
 # Clear the update's records of this card, so the card can be used for an
-# update again, and skip the MOST popup the update otherwise shows.
+# update again. It also skips the MOST popup the update otherwise shows.
 mount -uw /net/rcc/mnt/efs-persist
 touch /net/rcc/mnt/efs-persist/SWDL/skipMostPopup.txt
 rm -rf /net/rcc/mnt/efs-persist/SWDL/*.old

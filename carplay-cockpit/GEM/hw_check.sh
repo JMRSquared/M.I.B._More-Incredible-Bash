@@ -2,7 +2,7 @@
 # Green menu entry: can this unit's own video decoder be used for the map?
 # Decodes a one-second test clip into memory and compares every picture with
 # the reference. Changes nothing; GAL_PLAYER_DECODER=hw is switched on from
-# ClusterMapOptions.
+# CarPlay_options.
 . "`dirname "$0"`/common.sh"
 echo "Phone map on the digital cluster: hardware decoder check"
 echo "Firmware train: $TRAIN"

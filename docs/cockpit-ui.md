@@ -1,0 +1,53 @@
+# Custom virtual cockpit UI
+
+Turn the steering-wheel roller while the cockpit shows the map or CarPlay to
+open the menu and keep turning to move between pages. A short press of OK
+closes it. It never closes by itself. Holding OK while it shows moves it to
+the next cockpit view's free area (large, sport, classic).
+
+## Pages
+
+| Page | What it shows |
+|---|---|
+| Overview | Fuel, gearbox oil and battery together, each with its bar and status |
+| Fuel | The tank level in %, a bar with 8 blocks like the car's fuel gauge and "Normal" or "Low" (amber below 15 %) |
+| Fuel and ethanol mix | The same level in litres (level % of `tank_litres`) and, per ethanol blend, the litres of ethanol fuel to add so the whole tank becomes that blend |
+| Gearbox oil | Temperature in °C, red from 110 °C up ("Too hot") |
+| Battery | Voltage, red below 12.0 V ("Low") |
+
+A value the car has not sent, or one older than 10 seconds, shows "-". The UI
+only shows values the car reports, with units the car defines. It never
+estimates.
+
+## Changing the pages
+
+The pages are in `cockpit-ui/instruments.conf`, one line per page in roller
+order:
+
+```text
+label | key | decimals | unit | style
+```
+
+The comments at the top of the file explain each field, the styles (`fuel`,
+`mix`, `temp`, `battery`, `overview`) and the values the car sends. To change
+a page, edit the file on the card, run **Virtual_cockpit_UI** > **2. Install
+or update** and reboot.
+
+The ethanol mix settings are in the same file:
+
+| Setting | Meaning |
+|---|---|
+| `tank_litres` | Tank size in litres, 55 by default |
+| `ethanol_percent` | Ethanol in the fuel you add, 95 for E95 |
+| `petrol_ethanol_percent` | Ethanol in the pump petrol already in the tank, 0 for E0 |
+| `blends` | The blends to show, for example `10 15 20 30 40 85` |
+| `reverse=1` | Turns the roller direction round |
+
+## Placement
+
+`cockpit-ui/fueloverlay.conf` holds the part of the cockpit the driver can see
+in each view (`large_rect`, `sport_rect`, `classic_rect`) and how the CarPlay
+picture is fitted (`mirror_layout`). The values are measured on an Audi RS3
+8V2. The cockpit reports when the VIEW button changes to or from the large
+map. It cannot tell sport from classic, so pick the small view in
+**Virtual_cockpit_UI**.

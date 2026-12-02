@@ -3,7 +3,7 @@
 # screen, screen supervisor, VEHLOG.jar) and the mirror hook, and leaves
 # CarPlay stock, as "3. CarPlay map OFF" does. The Android Auto map stays.
 . "`dirname "$0"`/common.sh"
-echo "Phone map on the digital cluster: uninstall CarPlay cockpit (entry 14)"
+echo "CarPlay cockpit: turning CarPlay in the cockpit off"
 CONF="$PKG/gal_dualscreen.conf"
 if [ ! -r "$CONF" ]; then
     echo "FAIL: $CONF not found."
