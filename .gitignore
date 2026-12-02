@@ -1,17 +1,5 @@
-# Ignoring directories
-Toolbox/
-patches/MHI*/
-backup/MU*/
-aaa/
-
-# Ignoring files
-patches/[Ii]nfo.txt
-backup/logs/*
-backup/MU*
-*.bak
-*.ifs
-.DS_Store
-
-
-# fuel-overlay build cache (Docker image, upstream clone)
+# Build cache of the custom virtual cockpit UI (toolchain image, upstream clones)
 mod/carplay_maps_vc/fuel-overlay/.build/
+
+*.bak
+.DS_Store
