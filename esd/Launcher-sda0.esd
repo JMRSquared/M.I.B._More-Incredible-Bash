@@ -213,3 +213,89 @@ keyValue
 script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/reboot.sh"
     label   "Reboot unit"
+
+screen Cockpit_UI_pages Virtual_cockpit_UI
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "Cockpit UI pages"
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "Add or remove one page of the roller menu. No reboot needed."
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "A removed page still shows on the overview."
+    poll    0
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/cockpit_ui_page_list.sh"
+    label   "Show which pages are on"
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "___________________________________________________________________________"
+    poll    0
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/cockpit_ui_page_add_overview.sh"
+    label   "Overview: add"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/cockpit_ui_page_remove_overview.sh"
+    label   "Overview: remove"
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "___________________________________________________________________________"
+    poll    0
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/cockpit_ui_page_add_fuel.sh"
+    label   "Fuel %: add"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/cockpit_ui_page_remove_fuel.sh"
+    label   "Fuel %: remove"
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "___________________________________________________________________________"
+    poll    0
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/cockpit_ui_page_add_mix.sh"
+    label   "Fuel in litres and ethanol mix: add"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/cockpit_ui_page_remove_mix.sh"
+    label   "Fuel in litres and ethanol mix: remove"
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "___________________________________________________________________________"
+    poll    0
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/cockpit_ui_page_add_gearbox.sh"
+    label   "Gearbox oil: add"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/cockpit_ui_page_remove_gearbox.sh"
+    label   "Gearbox oil: remove"
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "___________________________________________________________________________"
+    poll    0
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/cockpit_ui_page_add_battery.sh"
+    label   "Battery: add"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/cockpit_ui_page_remove_battery.sh"
+    label   "Battery: remove"

@@ -40,8 +40,9 @@ int main(int argc, char** argv) {
         long ctr = 0;
         if (!vdash_parse_line(data[d].line, &s, &ctr)) return 1;
         for (int v = 0; v < 3; v++) {
-            for (int p = 0; p < s.page_count; p++) {
-                s.peek_pos = p;
+            for (int r = 0; r < vdash_visible_count(&s); r++) {
+                s.peek_pos = r;
+                int p = vdash_page_index(&s);
                 vdash_render(&s, img, views[v].w, views[v].h);
                 char path[512];
                 snprintf(path, sizeof(path), "%s/%d-%s-%s-%s.ppm", argv[2], p + 1, s.pages[p].label, data[d].name,
@@ -51,6 +52,6 @@ int main(int argc, char** argv) {
             }
         }
     }
-    printf("vdash_preview: %d pages x 3 views x 4 data sets in %s\n", s.page_count, argv[2]);
+    printf("vdash_preview: %d pages on the roller x 3 views x 4 data sets in %s\n", vdash_visible_count(&s), argv[2]);
     return 0;
 }

@@ -41,6 +41,7 @@
 
 #include <ctype.h>
 #include <math.h>
+#include <sys/stat.h>
 #include "cluster_view.h"
 #include "vdash_font.h"
 
@@ -71,6 +72,7 @@ struct VdashPage {
     int style;
     int param_count;
     double param[3];
+    int hidden;   /* "hidden" in the fifth field: off the roller, still on the overview */
 };
 
 struct VdashState {
@@ -204,6 +206,23 @@ static inline void vdash_parse_style(VdashPage* pg, const char* text) {
     }
 }
 
+/*
+ * Takes the word "hidden" out of the fifth field. A hidden page is left off
+ * the roller (GEM removes a page this way) but the overview still shows its
+ * value.
+ */
+static inline void vdash_take_hidden(VdashPage* pg, char* st) {
+    for (char* p = st; (p = strstr(p, "hidden")) != NULL; p++) {
+        int start = p == st || p[-1] == ' ' || p[-1] == '\t';
+        int end = p[6] == '\0' || p[6] == ' ' || p[6] == '\t';
+        if (start && end) {
+            pg->hidden = 1;
+            memset(p, ' ', 6);
+            return;
+        }
+    }
+}
+
 /* Parses one instruments.conf line into s; returns 1 when it added a page. */
 static inline int vdash_parse_page_line(VdashState* s, const char* line) {
     char buf[160];
@@ -240,6 +259,7 @@ static inline int vdash_parse_page_line(VdashState* s, const char* line) {
     if (nf > 4) {
         char st[48];
         vdash_copy(st, sizeof(st), f[4], fl[4]);
+        vdash_take_hidden(pg, st);
         vdash_parse_style(pg, st);
     }
     if (pg->label[0] == '\0' || pg->key[0] == '\0' || strchr(pg->key, ' ')) return 0;
@@ -260,6 +280,21 @@ static inline void vdash_load_pages_text(VdashState* s, const char* text) {
     }
 }
 
+/* Pages on the roller (not hidden). */
+static inline int vdash_visible_count(const VdashState* s) {
+    int n = 0;
+    for (int i = 0; i < s->page_count; i++) n += !s->pages[i].hidden;
+    return n;
+}
+
+/* The position of page idx among the pages on the roller, -1 when hidden. */
+static inline int vdash_visible_pos(const VdashState* s, int idx) {
+    if (idx < 0 || idx >= s->page_count || s->pages[idx].hidden) return -1;
+    int n = 0;
+    for (int i = 0; i < idx; i++) n += !s->pages[i].hidden;
+    return n;
+}
+
 static inline void vdash_load_pages(VdashState* s, const char* path) {
     s->page_count = 0;
     s->reverse = 0;
@@ -271,6 +306,26 @@ static inline void vdash_load_pages(VdashState* s, const char* path) {
         fclose(f);
     }
     if (s->page_count == 0) vdash_load_pages_text(s, kVdashDefaultPages);
+    /* Never an empty roller: with every page hidden, show them all. */
+    if (vdash_visible_count(s) == 0)
+        for (int i = 0; i < s->page_count; i++) s->pages[i].hidden = 0;
+}
+
+/*
+ * GEM adds and removes pages by editing the page file while the player runs.
+ * Returns 1 when the file's size or time differs from the last call (the
+ * first call only records it), checking at most once a second.
+ */
+static inline int vdash_pages_changed(const char* path, uint64_t now_us) {
+    static uint64_t last_check_us = 0;
+    static long long last_sig = -1;
+    if (last_sig != -1 && now_us - last_check_us < 1000000ULL) return 0;
+    last_check_us = now_us;
+    struct stat st;
+    long long sig = stat(path, &st) == 0 ? (long long)st.st_mtime * 1000003LL + (long long)st.st_size : 0;
+    int changed = last_sig != -1 && sig != last_sig;
+    last_sig = sig;
+    return changed;
 }
 
 static inline void vdash_init(VdashState* s) {
@@ -352,12 +407,18 @@ static inline void vdash_poll_peek(VdashState* s, const char* path) {
     fclose(f);
 }
 
+/* The page the roller is on (an index into pages, never a hidden one; 0 when none is visible). */
 static inline int vdash_page_index(const VdashState* s) {
-    if (s->page_count <= 0) return 0;
+    int n = vdash_visible_count(s);
+    if (n <= 0) return 0;
     long p = s->reverse ? -s->peek_pos : s->peek_pos;
-    long m = p % s->page_count;
-    if (m < 0) m += s->page_count;
-    return (int)m;
+    long m = p % n;
+    if (m < 0) m += n;
+    for (int i = 0; i < s->page_count; i++) {
+        if (s->pages[i].hidden) continue;
+        if (m-- == 0) return i;
+    }
+    return 0;
 }
 
 /* The value of page i as text, "-" when unknown. Returns 1 when known. */
@@ -652,9 +713,10 @@ static inline void vdash_hump_bar(uint8_t* rgba, int bw, int bh, int x0, int w, 
 }
 
 static inline void vdash_marks(const VdashState* s, const VdashGlass* L, uint8_t* rgba, int bw, int bh, int idx) {
-    for (int i = 0; s->page_count > 1 && i < s->page_count; i++) {
+    int n = vdash_visible_count(s), cur = vdash_visible_pos(s, idx);
+    for (int i = 0; n > 1 && i < n; i++) {
         int y = L->marks_y + i * L->mark_step;
-        if (i == idx) vdash_fill(rgba, bw, bh, L->marks_x - 1, y - 5, 4, 10, kVdashWhite);
+        if (i == cur) vdash_fill(rgba, bw, bh, L->marks_x - 1, y - 5, 4, 10, kVdashWhite);
         else vdash_fill(rgba, bw, bh, L->marks_x, y - 3, 2, 6, kVdashDim);
     }
 }
@@ -737,7 +799,7 @@ static inline void vdash_render_single(const VdashState* s, int idx, uint8_t* rg
     const VdashPage* pg = &s->pages[idx];
     VdashItem it;
     vdash_item(s, idx, &it);
-    VdashGlass L = vdash_layout(bw, bh, pg->style, it.val, it.unit, 0, s->page_count);
+    VdashGlass L = vdash_layout(bw, bh, pg->style, it.val, it.unit, 0, vdash_visible_count(s));
     vdash_head(s, &L, rgba, bw, bh, pg->label, idx, it.val, it.unit, it.known ? it.c : kVdashGrey,
                it.warn ? it.c : kVdashGrey);
     int bar_w = L.right - L.text_x;
@@ -774,7 +836,7 @@ static inline void vdash_render_mix(const VdashState* s, int idx, uint8_t* rgba,
     char litres[24];
     int known = vdash_tank_litres(s, &it, litres, sizeof(litres));
     const char* unit = known ? "L" : "";
-    VdashGlass L = vdash_layout(bw, bh, VDASH_MIX, litres, unit, s->blend_count, s->page_count);
+    VdashGlass L = vdash_layout(bw, bh, VDASH_MIX, litres, unit, s->blend_count, vdash_visible_count(s));
     vdash_head(s, &L, rgba, bw, bh, pg->label, idx, litres, unit, known ? it.c : kVdashGrey,
                it.warn ? it.c : kVdashGrey);
     int bar_w = L.right - L.text_x;
@@ -866,7 +928,7 @@ static inline VdashOverview vdash_overview_layout(const VdashGlass* L, int w, in
 static inline void vdash_render_overview(const VdashState* s, int idx, uint8_t* rgba, int bw, int bh) {
     int pages[VDASH_OVERVIEW_MAX];
     int n = vdash_overview_pages(s, pages);
-    VdashGlass L = vdash_layout(bw, bh, VDASH_OVERVIEW, "", "", 0, s->page_count);
+    VdashGlass L = vdash_layout(bw, bh, VDASH_OVERVIEW, "", "", 0, vdash_visible_count(s));
     VdashOverview O = vdash_overview_layout(&L, bw, bh, n);
     vdash_text(rgba, bw, bh, &kVdashLABEL15, L.text_x, O.title_y, s->pages[idx].label, kVdashGrey, 3);
     vdash_marks(s, &L, rgba, bw, bh, idx);
@@ -917,7 +979,7 @@ static inline void vdash_render_overview(const VdashState* s, int idx, uint8_t* 
 /* Renders the current page into rgba (bw x bh). */
 static inline void vdash_render(const VdashState* s, uint8_t* rgba, int bw, int bh) {
     vdash_background(rgba, bw, bh);
-    if (s->page_count <= 0) return;
+    if (vdash_visible_count(s) <= 0) return;
     int idx = vdash_page_index(s);
     const VdashPage* pg = &s->pages[idx];
     switch (pg->style) {
@@ -931,7 +993,7 @@ static inline void vdash_render(const VdashState* s, uint8_t* rgba, int bw, int 
     char val[24];
     int known = vdash_format_page(s, idx, val, sizeof(val));
     const char* unit = known ? pg->unit : "";
-    VdashGlass L = vdash_layout(bw, bh, VDASH_PLAIN, val, unit, 0, s->page_count);
+    VdashGlass L = vdash_layout(bw, bh, VDASH_PLAIN, val, unit, 0, vdash_visible_count(s));
     vdash_head(s, &L, rgba, bw, bh, pg->label, idx, val, unit, known ? kVdashWhite : kVdashGrey, kVdashGrey);
 }
 
@@ -1009,7 +1071,15 @@ static inline int vdash_draw(int win_w, int win_h, uint64_t now_us) {
         loaded = 1;
         vdash_init(&g_vdash);
         vdash_load_pages(&g_vdash, VDASH_PAGES_PATH);
-        fprintf(stderr, "vehlog-dash: %d instrument pages from %s\n", g_vdash.page_count, VDASH_PAGES_PATH);
+        vdash_pages_changed(VDASH_PAGES_PATH, now_us);
+        fprintf(stderr, "vehlog-dash: %d instrument pages (%d on the roller) from %s\n", g_vdash.page_count,
+                vdash_visible_count(&g_vdash), VDASH_PAGES_PATH);
+    } else if (vdash_pages_changed(VDASH_PAGES_PATH, now_us)) {
+        /* Values and the roller position live outside the pages, so only the pages reload. */
+        vdash_load_pages(&g_vdash, VDASH_PAGES_PATH);
+        last_page = -1;
+        fprintf(stderr, "vehlog-dash: pages changed, %d (%d on the roller)\n", g_vdash.page_count,
+                vdash_visible_count(&g_vdash));
     }
     vdash_poll(&g_vdash, now_us);
     vdash_poll_peek(&g_vdash, VDASH_PEEK_PATH);

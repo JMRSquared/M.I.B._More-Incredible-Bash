@@ -275,6 +275,45 @@ int main() {
             assert(O.row_y0 + O.value_dy + kVdashBIG64.cap < O.row_y0 + O.bar_dy - 12 - 4);
         }
     }
+    /* Hidden pages: off the roller and its marks, still on the overview; never an empty roller. */
+    {
+        VdashState h;
+        vdash_init(&h);
+        vdash_load_pages_text(&h, "O|-|0||overview #id=overview\nF|f1|0|%|fuel 15 hidden #id=fuel\n"
+                                  "G|o2|0|*C|temp 110 hidden\nB|b|1|V|battery 12 #id=battery\nP|x|0||hidden\n");
+        assert(h.page_count == 5 && vdash_visible_count(&h) == 2);
+        assert(h.pages[1].hidden && h.pages[1].style == VDASH_FUEL && h.pages[1].param[0] == 15.0);
+        assert(h.pages[2].hidden && h.pages[2].style == VDASH_TEMP && h.pages[2].param_count == 3);
+        assert(h.pages[4].hidden && h.pages[4].style == VDASH_PLAIN);
+        assert(!h.pages[0].hidden && !h.pages[3].hidden);
+        h.peek_pos = 0; assert(vdash_page_index(&h) == 0);
+        h.peek_pos = 1; assert(vdash_page_index(&h) == 3);
+        h.peek_pos = 2; assert(vdash_page_index(&h) == 0);
+        h.peek_pos = -1; assert(vdash_page_index(&h) == 3);
+        assert(vdash_visible_pos(&h, 3) == 1 && vdash_visible_pos(&h, 1) == -1);
+        int ovh[VDASH_OVERVIEW_MAX];
+        assert(vdash_overview_pages(&h, ovh) == 3 && ovh[0] == 1 && ovh[1] == 2 && ovh[2] == 3);
+        /* "hidden" inside another word is not the flag. */
+        VdashState w;
+        vdash_init(&w);
+        vdash_load_pages_text(&w, "A|k|0||unhiddenx\n");
+        assert(w.page_count == 1 && !w.pages[0].hidden);
+        /* All hidden: the file is shown whole. */
+        write_file(VDASH_PAGES_TEST, "A|k1|0||hidden\nB|k2|0||temp 100 hidden\n");
+        VdashState a;
+        vdash_init(&a);
+        vdash_load_pages(&a, VDASH_PAGES_TEST);
+        assert(a.page_count == 2 && vdash_visible_count(&a) == 2);
+        /* A changed page file is noticed (at most once a second). */
+        assert(vdash_pages_changed(VDASH_PAGES_TEST, 1000000ULL) == 0);
+        write_file(VDASH_PAGES_TEST, "A|k1|0||\n");
+        assert(vdash_pages_changed(VDASH_PAGES_TEST, 1500000ULL) == 0);
+        assert(vdash_pages_changed(VDASH_PAGES_TEST, 2100000ULL) == 1);
+        assert(vdash_pages_changed(VDASH_PAGES_TEST, 3200000ULL) == 0);
+        uint8_t* himg = (uint8_t*)malloc(733 * 308 * 4);
+        for (int pg = -3; pg < 4; pg++) { h.peek_pos = pg; vdash_render(&h, himg, 410, 308); }
+        free(himg);
+    }
     /* Every page of the real file renders in every view, known and unknown. */
     const char* tele[3] = { "f1=37 o2=81 batt_v10=124 ctr=20\n", "f1=8 o2=115 batt_v10=118 ctr=21\n",
                             "f1=na o2=na batt_v10=na ctr=22\n" };

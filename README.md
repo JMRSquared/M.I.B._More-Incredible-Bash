@@ -10,7 +10,8 @@ cars with a Harman MIB2 High head unit (MHI2, MHI2Q) or an MIB1 High unit
 - **Custom virtual cockpit UI.** Turn the steering-wheel roller in the cockpit's
   map view to open a menu with five pages: an overview, fuel in %, fuel in
   litres with the ethanol mix, gearbox oil temperature and battery voltage.
-  Press OK to close it.
+  Press OK to close it. You can add or remove each page on its own in GEM,
+  without a reboot.
 
 Everything installs from an SD card through the head unit's green engineering
 menu (GEM). No extra hardware is needed.

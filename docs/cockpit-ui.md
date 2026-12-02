@@ -19,14 +19,32 @@ A value the car has not sent, or one older than 10 seconds, shows "-". The UI
 only shows values the car reports, with units the car defines. It never
 estimates.
 
+## Adding and removing pages
+
+**Virtual_cockpit_UI** > **Cockpit_UI_pages** has an add entry and a remove
+entry for each page: Overview, Fuel %, Fuel in litres and ethanol mix,
+Gearbox oil and Battery. The UI picks the change up within a second, so no
+reboot is needed. The first entry shows which pages are on.
+
+- A removed page leaves the roller, but the overview keeps showing its value.
+  To take a value off the overview too, remove the overview page.
+- The last page on the roller cannot be removed. To remove the whole UI use
+  **Virtual_cockpit_UI** > **3. Uninstall**.
+- Pages you removed stay removed when you run **2. Install or update** again.
+- These entries need the UI installed once with this version, because older
+  installs have no page names.
+
 ## Changing the pages
 
 The pages are in `cockpit-ui/instruments.conf`, one line per page in roller
 order:
 
 ```text
-label | key | decimals | unit | style
+label | key | decimals | unit | style      #id=name
 ```
+
+The `#id=` names the page for the add and remove entries. A removed page has
+the word `hidden` at the end of its style field.
 
 The comments at the top of the file explain each field, the styles (`fuel`,
 `mix`, `temp`, `battery`, `overview`) and the values the car sends. To change
