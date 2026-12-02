@@ -10,7 +10,7 @@ echo "Phone map on the digital cluster: install"
 # screen is on the unit, the old one only leads nowhere, so it goes.
 ENGDEFS=/mnt/app/eso/hmi/engdefs
 if [ -f $ENGDEFS/aa-cluster-map.esd ] && [ -f $ENGDEFS/cluster-map.esd ]; then
-    mount -uw /mnt/app 2>/dev/null && rm -f $ENGDEFS/aa-cluster-map.esd && echo "Removed the old AAClusterMap menu screen."; mount -ur /mnt/app 2>/dev/null
+    mount -uw /mnt/app 2>/dev/null && rm -f $ENGDEFS/aa-cluster-map.esd && echo "Removed an old cluster map menu screen."; mount -ur /mnt/app 2>/dev/null
 fi
 # The screen itself comes with the SD update (Custom/GreenMenu). An install
 # from this menu kept the old one, so v1.2.13's view entries (Support 7-9)

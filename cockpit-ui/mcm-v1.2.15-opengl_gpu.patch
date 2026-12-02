@@ -8,7 +8,7 @@ index 5f167ca..3d793df 100644
  #include <libavutil/cpu.h>
 +
 +/*
-+ * M.I.B. cluster screens. The same source builds two programs:
++ * VAG AutoTech x GOC cockpit screens. The same source builds two programs:
 + *   stream-player  the CarPlay picture, fitted to the visible part of the
 + *                  cockpit window (carplay_fit.h), nothing drawn over it;
 + *   vehlog-dash    (-DVEHLOG_DASH) the instrument menu (vehlog_dash.h), no

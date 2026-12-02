@@ -11,7 +11,7 @@ if [ -f /mnt/app/eso/lib/gal_dualscreen/libgal_hook.so ]; then echo "  library: 
 if [ -f /mnt/app/navigation/stream-player ]; then echo "  player: present"; else echo "  player: missing"; fi
 UC=/mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf
 if [ -r "$UC" ]; then
-    echo "Switches (ClusterMapOptions, ClusterMapPicture):"
+    echo "Switches (CarPlay_options):"
     for k in GAL_PLAYER_DECODER GAL_PLAYER_REASSERT GAL_DUALSCREEN_ENABLE GAL_SECONDARY_UI_THEME CLUSTERMAP_FULL_FRAME GAL_PLAYER_STATS; do
         v=`sed -n "s/^[ 	]*$k[ 	]*=[ 	]*\([^ 	]*\)[ 	]*\$/\1/p" "$UC" | sed -n '1p'`
         echo "  $k=${v:-(not set)}"

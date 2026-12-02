@@ -9,9 +9,9 @@ echo "Firmware train: $TRAIN"
 hw_libs
 if hw_check; then
     echo "This unit can decode the map with its own decoder, at about a third of"
-    echo "the processor time. Switch it on: ClusterMapOptions > Hardware decoder ON."
+    echo "the processor time. Switch it on: CarPlay_options > Hardware decoder on."
 else
     echo "Leave the hardware decoder off on this unit. Please report this screen"
-    echo "(the details are in ClusterMap/logs/hw_check.txt on the card)."
+    echo "(the details are in carplay-cockpit/logs/hw_check.txt on the card)."
 fi
 exit 0

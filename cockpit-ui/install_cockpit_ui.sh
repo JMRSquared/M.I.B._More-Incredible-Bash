@@ -1,9 +1,9 @@
 #!/bin/sh
-# M.I.B. GEM installer for the cockpit screens: the instrument menu on the
-# steering-wheel roller (vehlog-dash, pages from instruments.conf), the CarPlay
-# player (stream-player), the screen supervisor (cluster_screen.sh, started
-# from lsd.sh) and VEHLOG.jar. The instrument menu works with or without the
-# CarPlay cockpit (GEM entry 14).
+# VAG AutoTech x GOC installer for the custom virtual cockpit UI: the menu on
+# the steering-wheel roller (vehlog-dash, pages from instruments.conf), the
+# CarPlay player (stream-player), the screen supervisor (cluster_screen.sh,
+# started from lsd.sh) and VEHLOG.jar. The UI works with or without the
+# CarPlay cockpit.
 # Usage: install_cockpit_ui.sh {status|install|uninstall}
 
 MODE="${1:-status}"
@@ -82,9 +82,9 @@ show_status() {
     fi
     echo "Current screen: `cat /tmp/clustermap_mode 2>/dev/null || echo none`"
     if [ -f "$VEHLOG_JAR" ]; then
-        echo "VehLog JAR: installed ($VEHLOG_JAR)"
+        echo "Vehicle data reader (VEHLOG.jar): installed ($VEHLOG_JAR)"
     else
-        echo "VehLog JAR: not installed"
+        echo "Vehicle data reader (VEHLOG.jar): not installed"
     fi
     if [ -r /tmp/vehlog_telemetry ]; then
         echo "Live values: `cat /tmp/vehlog_telemetry`"
@@ -121,7 +121,7 @@ do_install() {
     fi
 
     if [ ! -f "$PLAYER" ]; then
-        echo "FAIL: mib-cluster-map must be installed first ($PLAYER missing)"
+        echo "FAIL: the CarPlay cockpit must be installed first ($PLAYER missing)"
         return 1
     fi
 
@@ -192,7 +192,7 @@ do_install() {
 
     sync 2>/dev/null || true
     mount -ur /mnt/app 2>/dev/null
-    echo "FUEL_OVERLAY_INSTALL_OK"
+    echo "COCKPIT_UI_INSTALL_OK"
     echo "After the reboot: turn the steering-wheel roller on the cockpit map to open the instrument menu."
     echo "Hold the power button for 10 seconds to reboot the unit."
     return 0
@@ -214,7 +214,7 @@ do_uninstall() {
     rm -f "$VEHLOG_JAR" "$DASH" "$SCREEN" 2>/dev/null
     sync 2>/dev/null || true
     mount -ur /mnt/app 2>/dev/null
-    echo "FUEL_OVERLAY_UNINSTALL_OK"
+    echo "COCKPIT_UI_UNINSTALL_OK"
     echo "Hold the power button for 10 seconds to reboot the unit."
     return 0
 }

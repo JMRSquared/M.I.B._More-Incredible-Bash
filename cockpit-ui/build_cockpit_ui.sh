@@ -42,7 +42,7 @@ case "$cmd" in
     # Always start from upstream's file so an older patch never stays applied.
     git -C "$MCM" checkout -q player/opengl_gpu.cc
     cp "$HERE/src/cluster_view.h" "$HERE/src/carplay_fit.h" "$HERE/src/vehlog_dash.h" "$HERE/src/vdash_font.h" \
-      "$MCM/player/"
+      "$HERE/src/splash_art.h" "$MCM/player/"
     git -C "$MCM" apply "$HERE/mcm-v1.2.15-opengl_gpu.patch"
     # stream-player: the CarPlay picture only (upstream's build, NEON audit included).
     (cd "$MCM" && ./build_local.sh player)
@@ -94,7 +94,7 @@ case "$cmd" in
     LSD_JAR="${2:-}"
     if [ -z "$LSD_JAR" ] || [ ! -s "$LSD_JAR" ]; then
       echo "Usage: $0 vehlog /path/to/lsd.jar" >&2
-      echo "Convert your car's /ifs/lsd.jxe (from M.I.B. backup) using luka-dev/jxe2jar." >&2
+      echo "Convert your car's /ifs/lsd.jxe (from a backup of the unit) using luka-dev/jxe2jar." >&2
       exit 1
     fi
     if [ ! -d "$WORK/toprr" ]; then

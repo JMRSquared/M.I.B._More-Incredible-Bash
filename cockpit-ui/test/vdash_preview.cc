@@ -4,7 +4,7 @@
  *
  *   ./build_cockpit_ui.sh preview OUT_DIR
  */
-#define FUEL_OVERLAY_NO_GL 1
+#define COCKPIT_UI_NO_GL 1
 #define CLUSTER_VIEW_PATH "/tmp/vdash_preview_view"
 #define CLUSTER_VIEW_CONF_PATH "/tmp/vdash_preview_view.conf"
 #define VDASH_TELEMETRY_PATH "/tmp/vdash_preview_telemetry"

@@ -21,7 +21,7 @@
 #
 # AU57x lsd.sh (A6/A7 C7.5, K3663) starts J9 with -Xbootclasspath:$BOOTCLASSPATH
 # and builds that path one line at a time; a patch jar is a line of its own
-# before lsd.jxe's, which is how M.I.B. adds its jars there:
+# before lsd.jxe's, which is how other tools add their jars there:
 #   BOOTCLASSPATH="$BOOTCLASSPATH:/eso/hmi/lsd/jars/<Name.jar>"
 # "add" puts that line directly before
 #   BOOTCLASSPATH="$BOOTCLASSPATH:$LSD_DIR/lsd.jxe"

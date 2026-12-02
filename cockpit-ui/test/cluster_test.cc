@@ -1,4 +1,4 @@
-#define FUEL_OVERLAY_NO_GL
+#define COCKPIT_UI_NO_GL
 #define CLUSTER_VIEW_CONF_PATH "/tmp/test_cluster_fueloverlay.conf"
 #define CLUSTER_VIEW_PATH      "/tmp/test_cluster_view"
 #define VDASH_TELEMETRY_PATH   "/tmp/test_cluster_telemetry"

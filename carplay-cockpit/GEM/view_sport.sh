@@ -3,7 +3,7 @@
 # cockpit shows, and the phone gets that view's insets at once. Only does
 # anything with GAL_SECONDARY_LARGE_INSETS or GAL_SECONDARY_SPORT_INSETS set.
 . "`dirname "$0"`/common.sh"
-# The fuel overlay's player lays itself out per view (works with insets on or off).
+# The cockpit UI's player lays itself out per view (works with insets on or off).
 echo sport > /mnt/persist/clustermap_view
 # The view the menu takes when the cockpit leaves its large map (VEHLOG.jar).
 echo sport > /mnt/persist/clustermap_view_small

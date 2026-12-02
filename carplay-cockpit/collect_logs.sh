@@ -262,4 +262,4 @@ else
 fi
 sync 2>/dev/null
 ls -l $OUT
-echo "Done: ClusterMap/run_logs/$N. Wait a few seconds, then take the SD card to the laptop."
+echo "Done: carplay-cockpit/run_logs/$N. Wait a few seconds, then take the SD card to the laptop."

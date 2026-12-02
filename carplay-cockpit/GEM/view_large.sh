@@ -3,7 +3,7 @@
 # cockpit shows, and the phone gets that view's insets at once. Only does
 # anything with GAL_SECONDARY_LARGE_INSETS or GAL_SECONDARY_SPORT_INSETS set.
 . "`dirname "$0"`/common.sh"
-# The fuel overlay's player lays itself out per view (works with insets on or off).
+# The cockpit UI's player lays itself out per view (works with insets on or off).
 echo large > /mnt/persist/clustermap_view
 CONF=/mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf
 if grep -q '^GAL_SECONDARY_LARGE_INSETS=[0-9]' "$CONF" 2>/dev/null ||

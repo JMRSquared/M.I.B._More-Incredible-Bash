@@ -44,7 +44,7 @@
 #include "cluster_view.h"
 #include "vdash_font.h"
 
-#ifndef FUEL_OVERLAY_NO_GL
+#ifndef COCKPIT_UI_NO_GL
 #include <GLES2/gl2.h>
 #endif
 
@@ -91,7 +91,7 @@ struct VdashState {
     long peek_pos;
     uint64_t last_read_us;
     uint64_t last_change_us;
-#ifndef FUEL_OVERLAY_NO_GL
+#ifndef COCKPIT_UI_NO_GL
     int gl_ready;
     GLuint prog;
     GLuint tex;
@@ -935,7 +935,7 @@ static inline void vdash_render(const VdashState* s, uint8_t* rgba, int bw, int 
     vdash_head(s, &L, rgba, bw, bh, pg->label, idx, val, unit, known ? kVdashWhite : kVdashGrey, kVdashGrey);
 }
 
-#ifndef FUEL_OVERLAY_NO_GL
+#ifndef COCKPIT_UI_NO_GL
 static inline void vdash_init_gl(VdashState* s) {
     if (s->gl_ready) return;
     static const char* vs_src =
@@ -1041,6 +1041,6 @@ static inline int vdash_draw(int win_w, int win_h, uint64_t now_us) {
     vdash_blit(win_w, win_h, vis.left, vis.top, bw, bh, rgba);
     return 1;
 }
-#endif /* FUEL_OVERLAY_NO_GL */
+#endif /* COCKPIT_UI_NO_GL */
 
 #endif /* VEHLOG_DASH_H */

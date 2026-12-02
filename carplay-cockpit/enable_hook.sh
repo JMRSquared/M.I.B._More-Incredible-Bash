@@ -115,7 +115,7 @@ usage()
     echo "          [--output MODE] [--displayable N] [--log PATH]"
     echo
     echo "  Most settings come from a config FILE, which has no entry limit:"
-    echo "  ClusterMap/gal_dualscreen.conf on the SD card, copied to the unit"
+    echo "  carplay-cockpit/gal_dualscreen.conf on the SD card, copied to the unit"
     echo "  by this script. Options given here are injected into the"
     echo "  environment and override the file."
     echo
@@ -886,7 +886,7 @@ elif [ "$CARPLAY_MIRROR" -eq 1 ]; then
     if [ ! -r "$CARD_ROOT/carplay/$CP_LIB" ] || [ ! -r "$CARD_ROOT/carplay/carplay_cluster.sh" ]; then
         CARPLAY_WHY="$CP_LIB or carplay_cluster.sh not in this package"
     elif [ -d "$APP_MOUNT/carplaymaps" ] || grep -q carplaymaps "$APP_MOUNT/eso/bin/apps/dio_manager" 2>/dev/null; then
-        CARPLAY_WHY="CarPlay Maps VC is installed; uninstall it first to use this one"
+        CARPLAY_WHY="another CarPlay cockpit mod (/mnt/app/carplaymaps) is installed; uninstall it first"
     else
         cp "$CARD_ROOT/carplay/$CP_LIB" "$PRELOAD_WRITE_DIR/$CP_LIB.new" && \
             cp "$CARD_ROOT/carplay/carplay_cluster.sh" "$PRELOAD_WRITE_DIR/carplay_cluster.sh" && \
@@ -924,7 +924,7 @@ elif [ "$AIRPLAY_ALLOWED" -ne 1 ]; then
         CARPLAY_WHY="this unit's CarPlay library is a different build ($AIRPLAY_NOW bytes), which needs a port"
     fi
 elif [ -d "$APP_MOUNT/carplaymaps" ] || grep -q carplaymaps "$APP_MOUNT/eso/bin/apps/dio_manager" 2>/dev/null; then
-    CARPLAY_WHY="CarPlay Maps VC is installed; uninstall it first to use this one"
+    CARPLAY_WHY="another CarPlay cockpit mod (/mnt/app/carplaymaps) is installed; uninstall it first"
 else
     cp "$CARD_ROOT/carplay/libcarplay_cluster.so" "$PRELOAD_WRITE_DIR/libcarplay_cluster.so.new" && \
         cp "$CARD_ROOT/carplay/carplay_cluster.sh" "$PRELOAD_WRITE_DIR/carplay_cluster.sh" && \
@@ -1498,7 +1498,7 @@ NAVIGNORE_ASKED=`sed -n 's/^CLUSTERMAP_ADD_NAVIGNORE=\([01]\)[ 	]*$/\1/p' \
 # MHI2_ER_VWG11_K3342 run it fine with Android Auto (#39, #28; the #28 freeze
 # was an edited gal.json). The Audi A4/Q5 (AUG22) is no longer on that list:
 # a K3344 drops the map at every route without it (#14), and a K3346 runs
-# the Audi build from M.I.B., so there it is added when the owner asks.
+# the Audi build, so there it is added when the owner asks.
 NAVIGNORE_NEVER=0
 if train_has "$PROFILES" "$TRAIN" nonavignore; then NAVIGNORE_NEVER=1; fi
 # An Audi A6/A7 C7.5 train with no line in profiles.conf (one that installs
@@ -1511,7 +1511,7 @@ case "$TRAIN" in
     *_AU57x_*) if ! train_listed "$PROFILES" "$TRAIN"; then AU57X_UNLISTED=1; fi ;;
 esac
 # Which build: the toolbox's patches VW classes (de.vw.mib.asl.*), most of
-# which the A6/A7 C7.5 interface does not have; there the Audi build M.I.B.
+# which the A6/A7 C7.5 interface does not have; there the Audi build other tools
 # installs (harman-f; thirdparty/navactiveignore-audi) goes in instead,
 # under the same name on the unit.
 NAVIGNORE_SRC="$CARD_ROOT/thirdparty/NavActiveIgnore.jar"
@@ -1548,7 +1548,7 @@ else
     fi
     if sh "$CARD_ROOT/lsd_jar.sh" loaded NavActiveIgnore.jar && [ "$NAVIGNORE_NEVER" -eq 1 ] &&
        [ "$NAVIGNORE_BUILD" = Audi ] && [ -n "$NAV_WANT" ] && [ "$NAV_HAVE" = "$NAV_WANT" ]; then
-        # An Audi owner's own M.I.B. install of the Audi build (a Q5 FY on
+        # An Audi owner's own install of the Audi build (a Q5 FY on
         # K3346 has it): the warning below is about the VW build.
         echo "Java check: NavActiveIgnore (Audi build) is loaded; left as it is."
     elif sh "$CARD_ROOT/lsd_jar.sh" loaded NavActiveIgnore.jar && [ "$NAVIGNORE_NEVER" -eq 1 ]; then
@@ -1572,13 +1572,13 @@ else
                         echo "            by the Audi build ($NAV_WANT bytes), as CLUSTERMAP_ADD_NAVIGNORE=1 asks."
                     else
                         echo "WARNING: the loaded NavActiveIgnore.jar (${NAV_HAVE:-unreadable} bytes) is not the Audi" >&2
-                        echo "         build this unit needs ($NAV_WANT bytes, as M.I.B. installs it)." >&2
+                        echo "         build this unit needs ($NAV_WANT bytes, as the Audi build installs it)." >&2
                         echo "         CLUSTERMAP_ADD_NAVIGNORE=1 on the card puts the Audi build in its place." >&2
                     fi
                 fi ;;
         esac
     elif sh "$CARD_ROOT/lsd_jar.sh" loaded CarPlayNavigationPatch.jar; then
-        # CarPlay Maps VC ships the same nine classes under another name.
+        # Another CarPlay cockpit mod ships the same nine classes under another name.
         echo "Java check: CarPlayNavigationPatch is loaded (the same patch as NavActiveIgnore)."
     elif [ "$NAVIGNORE_NEVER" -eq 1 ]; then
         echo "Java check: NavActiveIgnore is not loaded, and is never added on $TRAIN"
@@ -1622,8 +1622,8 @@ else
             echo "         it, put CLUSTERMAP_ADD_NAVIGNORE=1 in gal_dualscreen.conf and" >&2
             echo "         install again; or apply it yourself:" >&2
             if [ "$NAVIGNORE_BUILD" = Audi ]; then
-                echo "         M.I.B. > Navigation > NavActiveIgnore > Enable dual navigation" >&2
-                echo "         (the Audi build; the MIB2 Toolbox one is for VW and does not fit)." >&2
+                echo "         install the Audi build of NavActiveIgnore (the MIB2 Toolbox" >&2
+                echo "         one is for VW and does not fit)." >&2
             else
                 echo "         MIB2 Toolbox > Customization > Navigation > Ignore" >&2
                 echo "         navigation-active status." >&2

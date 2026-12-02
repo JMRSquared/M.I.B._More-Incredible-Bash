@@ -29,7 +29,7 @@ log() { echo "carplay_cluster $*"; }
 [ -n "$OWNER" ] || { log "no dio_manager pid given"; exit 2; }
 [ -x "$PLAYER" ] || { log "no player at $PLAYER"; exit 3; }
 
-# M.I.B. cluster screens: when cluster_screen.sh is installed it owns the
+# Cockpit UI screens: when cluster_screen.sh is installed it owns the
 # cockpit window (vehicle screen, car's map or CarPlay; a long press on the
 # steering wheel OK button switches). This script then only tells it which
 # dio_manager streams CarPlay, and starts no player itself.

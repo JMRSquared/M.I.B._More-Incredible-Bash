@@ -25,7 +25,7 @@ else
     done
 fi
 if [ -z "$PKG" ]; then
-    echo "ClusterMap folder not found on the SD card or USB stick."
+    echo "The carplay-cockpit folder was not found on the SD card or USB stick."
     exit 0
 fi
 mount -uw "$VOLUME" 2>/dev/null
@@ -64,7 +64,7 @@ menu_follow_card
 
 # A failed "." ends the shell, and with it the whole install, so check first.
 if [ ! -r "$PKG/scripts/lib_unit.sh" ] || [ ! -r "$PKG/profiles.conf" ]; then
-    echo "This ClusterMap folder is incomplete: unpack the release zip again."
+    echo "The carplay-cockpit folder is incomplete: copy the VAG AutoTech x GOC files to the card again."
     exit 0
 fi
 . "$PKG/scripts/lib_unit.sh"

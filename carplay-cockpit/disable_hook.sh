@@ -202,7 +202,7 @@ if [ -r "$CARD_ROOT/lsd_jar.sh" ]; then
     fi
     if [ -f /mnt/app/eso/hmi/lsd/.aacluster_navignore_added ] && [ -d /mnt/app/carplaymaps ] && \
        ! sh "$CARD_ROOT/lsd_jar.sh" loaded CarPlayNavigationPatch.jar; then
-        # CarPlay Maps VC found this patch at its install and uses it instead
+        # Another CarPlay cockpit mod (/mnt/app/carplaymaps) found this patch at its install and uses it instead
         # of its own copy. The marker stays, so a later uninstall removes it.
         echo "Kept NavActiveIgnore: the CarPlay map needs it too."
         NAV_KEPT=1

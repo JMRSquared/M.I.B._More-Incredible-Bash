@@ -1,10 +1,10 @@
 #!/bin/sh
-# Shared M.I.B. GEM runner for MacsInSpace/mib-cluster-map (v1.2.15)
+# VAG AutoTech x GOC: runs one CarPlay cockpit script from the GEM menu.
 # Usage: run.sh <gem-script-name>
 
 ACTION="$1"
 if [ -z "$ACTION" ]; then
-    echo "FAIL: missing ClusterMap action name"
+    echo "FAIL: missing CarPlay cockpit action name"
     exit 1
 fi
 
@@ -20,13 +20,11 @@ export LD_LIBRARY_PATH=/lib:/mnt/app/root/lib-target:/eso/lib:/mnt/app/usr/lib:/
 unset LD_PRELOAD
 
 export GEM=1
-echo -ne "M.I.B. - More Incredible Bash "
+echo -ne "VAG AutoTech x GOC "
 cat /net/mmx/fs/sda0/VERSION 2>/dev/null || cat /fs/sda0/VERSION 2>/dev/null || echo ""
-echo "NOT FOR COMMERCIAL USE - IF YOU BOUGHT THIS YOU GOT RIPPED OFF"
 echo ""
-echo "NOTE: NEVER interrupt the process with -Back- button or removing SD Card!!!"
-echo "CAUTION: Ensure external power is connected during any modification!"
-echo "All you do and use at your own risk!"
+echo "Never press Back or take out the SD card while a script runs."
+echo "Connect a charger or keep the engine running while installing."
 echo ""
 
 PKG=""
