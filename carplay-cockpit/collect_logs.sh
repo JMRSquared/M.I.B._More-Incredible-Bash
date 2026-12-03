@@ -194,6 +194,7 @@ cp /tmp/clustermap_mode $OUT/carplay/clustermap_mode.txt 2>/dev/null || true
 cp /mnt/persist/clustermap_view $OUT/carplay/clustermap_view.txt 2>/dev/null || true
 cp /mnt/persist/clustermap_view_small $OUT/carplay/clustermap_view_small.txt 2>/dev/null || true
 cp /mnt/persist/fueloverlay.conf $OUT/carplay/fueloverlay.conf 2>/dev/null || true
+cp /mnt/persist/instruments.conf $OUT/carplay/instruments.conf 2>/dev/null || true
 # CarPlay cover (#19, #62): the unit's iAP2 stack asks the iPhone for the
 # artwork (iap2.cfg [nowplaying] ArtworkFileTransferIdentifier) and publishes
 # now-playing to PPS, but DSICarplay never sent a cover to the cockpit jar.
