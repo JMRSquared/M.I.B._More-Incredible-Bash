@@ -168,7 +168,7 @@ keyValue
 
 keyValue
     value   String sys 0x00000000 0
-    label   "Turn the steering-wheel roller on the map to open it, press OK to close it."
+    label   "Press OK 3 times quickly on the map to open it, press OK once to close it."
     poll    0
 
 script
@@ -223,7 +223,7 @@ keyValue
 
 keyValue
     value   String sys 0x00000000 0
-    label   "Add or remove one page of the roller menu. No reboot needed."
+    label   "Add or remove one page of the cockpit menu. No reboot needed."
     poll    0
 
 keyValue

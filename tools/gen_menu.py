@@ -63,7 +63,7 @@ MENU = [
     ]),
     ("Virtual_cockpit_UI", "VAG_AutoTech_x_GOC", [
         ("text", "Custom virtual cockpit UI"),
-        ("text", "Turn the steering-wheel roller on the map to open it, press OK to close it."),
+        ("text", "Press OK 3 times quickly on the map to open it, press OK once to close it."),
         ("run", "cockpit_ui_status.sh", "1. Status"),
         ("run", "cockpit_ui_install.sh", "2. Install or update (needs reboot)"),
         ("run", "cockpit_ui_uninstall.sh", "3. Uninstall (needs reboot)"),
@@ -77,7 +77,7 @@ MENU = [
     ]),
     ("Cockpit_UI_pages", "Virtual_cockpit_UI", [
         ("text", "Cockpit UI pages"),
-        ("text", "Add or remove one page of the roller menu. No reboot needed."),
+        ("text", "Add or remove one page of the cockpit menu. No reboot needed."),
         ("text", "A removed page still shows on the overview."),
         ("run", "cockpit_ui_page_list.sh", "Show which pages are on"),
         ("rule",),

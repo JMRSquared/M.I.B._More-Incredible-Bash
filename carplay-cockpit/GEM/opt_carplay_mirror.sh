@@ -20,7 +20,7 @@ if [ $RC -eq 0 ]; then
     fi
     echo "CarPlay cockpit installed. A wired iPhone shows its cockpit map; through a wireless dongle the main screen is mirrored."
     echo "Hold OK on the steering wheel to switch between the car map and CarPlay."
-    echo "Turn the steering-wheel roller to open the vehicle screen; press OK to close it."
+    echo "Press OK on the steering wheel 3 times quickly to open the vehicle screen; press OK once to close it."
     echo "Hold the power button for 10 seconds to reboot the unit."
 else
     echo "CLUSTERMAP_CARPLAY_MIRROR_FAILED (code $RC)."

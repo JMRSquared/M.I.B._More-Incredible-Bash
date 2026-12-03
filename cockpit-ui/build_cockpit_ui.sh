@@ -21,6 +21,13 @@ case "$cmd" in
   test)
     g++ -std=c++11 -Wall -Wextra -o "$WORK/cluster_test" "$HERE/test/cluster_test.cc"
     (cd "$HERE" && "$WORK/cluster_test")
+    if command -v javac >/dev/null 2>&1; then
+      rm -rf "$WORK/oktest" && mkdir -p "$WORK/oktest"
+      javac -d "$WORK/oktest" "$HERE/vehlog/OkTriple.java" "$HERE/test/OkTripleTest.java"
+      java -cp "$WORK/oktest" local.vehlog.OkTripleTest
+    else
+      echo "OkTripleTest skipped: no javac"
+    fi
     ;;
   preview)
     # What vehlog-dash draws, as pictures: every page in every view, from the real renderer.
@@ -106,6 +113,7 @@ case "$cmd" in
     cp "$HERE/vehlog/VehLog.java" "$VL/src/local/vehlog/VehLog.java"
     cp "$HERE/vehlog/TelemetryExtra.java" "$VL/src/local/vehlog/TelemetryExtra.java"
     cp "$HERE/vehlog/ScrollPeek.java" "$VL/src/local/vehlog/ScrollPeek.java"
+    cp "$HERE/vehlog/OkTriple.java" "$VL/src/local/vehlog/OkTriple.java"
     cp "$HERE/vehlog/Catalog.java" "$VL/src/local/vehlog/Catalog.java"
     cp "$HERE/vehlog/Trace.java" "$VL/src/local/vehlog/Trace.java"
     cp "$HERE/vehlog/ExlapProbe.java" "$VL/src/local/vehlog/ExlapProbe.java"
