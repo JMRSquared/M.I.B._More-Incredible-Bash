@@ -25,13 +25,16 @@ Each build writes a `.sha1` file next to the binary. The build cache lives in
   (`cockpit-ui/.build/docker-images/qnx65-armv7-toolchain_8.5.tar.gz`).
 - **VEHLOG.jar:** JDK 8 and the `lsd.jar` of your unit. Convert the unit's
   `/ifs/lsd.jxe` with jxe2jar. The build clones the vehicle data reader
-  source it extends into `cockpit-ui/.build/toprr/`.
+  source it extends into `cockpit-ui/.build/toprr/`. Newer JDKs refuse the
+  Java 1.2 target the car needs. Without a local JDK 8, put small `javac`,
+  `javap` and `jar` wrappers on `PATH` that run the same tool in the
+  `eclipse-temurin:8-jdk` Docker image.
 - **Font and splash generators:** Python 3 with Pillow.
 
 ## Tests
 
 ```sh
-cockpit-ui/build_cockpit_ui.sh test              # unit tests of the cockpit UI, host g++
+cockpit-ui/build_cockpit_ui.sh test              # unit tests of the cockpit UI (host g++, plus javac for the OK press test)
 cockpit-ui/build_cockpit_ui.sh preview OUT_DIR   # renders every page in every view as images
 python3 tools/gen_menu.py                        # fails when a menu entry has no script
 ```

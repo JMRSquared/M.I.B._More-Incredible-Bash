@@ -4,13 +4,13 @@
 #   native   the car's own map (no player runs; the cockpit shows its map)
 #   carplay  the CarPlay picture (stream-player), only while CarPlay streams
 #
-# and the instrument menu (vehlog-dash) shows over either from a turn of the
-# steering-wheel roller until a short press of the OK button: VEHLOG.jar
+# and the instrument menu (vehlog-dash) shows over either from three quick
+# presses of the steering-wheel OK button until a short press of OK: VEHLOG.jar
 # (ScrollPeek) writes "<events> <position> <open>" to /tmp/clustermap_peek
 # and the menu shows while <open> is 1. There is no timer; the driver closes
 # it. A file from an older VEHLOG.jar has no <open>: the menu then shows for
 # PEEK_SECONDS after each roller event, as before. While MENU_OK exists,
-# roller steps only drive the menu (the map behind does not zoom); it is
+# roller steps drive the open menu (the map behind does not zoom); it is
 # removed whenever the menu cannot be shown.
 #
 # CarPlay has two sources. A wired iPhone opens CarPlay's cockpit screen
@@ -140,7 +140,7 @@ stop_carplay() { stop_pid "$CP_PID" stream-player; CP_PID=; CP_PID_SOURCE=; }
 now_s() { echo ${SECONDS%%.*}; }
 
 # A program that keeps dying within 30 s is given up on after 5 tries:
-# for the vehicle screen, roller peeks stop until the next boot; for CarPlay,
+# for the vehicle screen, the menu stays off until the next boot; for CarPlay,
 # the car's own map is shown instead.
 PEEK_OFF=0
 ensure_dash() {
@@ -240,14 +240,14 @@ while :; do
     MODE=`read_mode`
     [ "$MODE" = carplay ] && [ $WAS_UP -eq 0 ] && { set_mode native "CarPlay not connected"; MODE=native; }
 
-    # The instrument menu: open from a roller turn until OK closes it.
+    # The instrument menu: open from three OK presses until OK closes it.
     P=`cat "$PEEK_FILE" 2>/dev/null`
     if [ -n "$P" ] && [ "$P" != "$PEEK_SEEN" ]; then
         PEEK_SEEN=$P
         set -- $P
         if [ $# -ge 3 ]; then
             if [ "$3" = 1 ] && [ $MENU_OPEN -eq 0 ]; then
-                log "roller turned: instrument menu open"
+                log "OK pressed 3 times: instrument menu open"
             elif [ "$3" != 1 ] && [ $MENU_OPEN -eq 1 ]; then
                 log "OK pressed: instrument menu closed"
             fi

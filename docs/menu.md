@@ -51,7 +51,7 @@ effect after **Reboot unit**.
 
 ### Cockpit_UI_pages
 
-Opened from **Virtual_cockpit_UI**. Adds or removes one page of the roller
+Opened from **Virtual_cockpit_UI**. Adds or removes one page of the cockpit menu
 while the UI runs, no reboot needed. A removed page still shows on the
 overview. The last page on the roller cannot be removed.
 

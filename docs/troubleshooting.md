@@ -10,8 +10,8 @@
 | A dongle connects, then drops every few seconds | Try **CarPlay_cockpit** > **4. dongle only**. In the dongle's own app turn automatic standby off and update its firmware |
 | The map goes blank when a route starts, or the cockpit says "navigation on mobile device is active" | NavActiveIgnore is not loaded. Set `CLUSTERMAP_ADD_NAVIGNORE=1` in `carplay-cockpit/gal_dualscreen.conf` and install again |
 | Black cockpit with the hardware decoder on | **CarPlay_options** > **6. Hardware decoder off** |
-| The roller menu does not open | Run **Virtual_cockpit_UI** > **1. Status**. It shows whether the UI is installed and the live values it reads |
-| The roller menu is cut off by a dial | Pick your cockpit view in **Virtual_cockpit_UI**, or hold OK while the menu shows to move it |
+| The menu does not open | Press OK three times within 1.5 seconds while the cockpit shows the map. If it still does not open, run **Virtual_cockpit_UI** > **1. Status**. It shows whether the UI is installed and the live values it reads |
+| The menu is cut off by a dial | Pick your cockpit view in **Virtual_cockpit_UI**, or hold OK while the menu shows to move it |
 | The centre screen stays black after a reboot | See [Safety and recovery](#safety-and-recovery) |
 
 ## Logs

@@ -1,6 +1,6 @@
 #!/bin/sh
-# VAG AutoTech x GOC installer for the custom virtual cockpit UI: the menu on
-# the steering-wheel roller (vehlog-dash, pages from instruments.conf), the
+# VAG AutoTech x GOC installer for the custom virtual cockpit UI: the menu
+# opened by three OK presses (vehlog-dash, pages from instruments.conf), the
 # CarPlay player (stream-player), the screen supervisor (cluster_screen.sh,
 # started from lsd.sh) and VEHLOG.jar. The UI works with or without the
 # CarPlay cockpit.
@@ -61,7 +61,7 @@ show_status() {
         echo "Instrument pages: not installed"
     fi
     if [ -r /tmp/clustermap_menu_ok ]; then
-        echo "Instrument menu: ready (roller)"
+        echo "Instrument menu: ready (press OK 3 times)"
     else
         echo "Instrument menu: not running"
     fi
@@ -206,7 +206,7 @@ do_install() {
     sync 2>/dev/null || true
     mount -ur /mnt/app 2>/dev/null
     echo "COCKPIT_UI_INSTALL_OK"
-    echo "After the reboot: turn the steering-wheel roller on the cockpit map to open the instrument menu."
+    echo "After the reboot: press OK on the steering wheel 3 times quickly on the cockpit map to open the instrument menu."
     echo "Hold the power button for 10 seconds to reboot the unit."
     return 0
 }

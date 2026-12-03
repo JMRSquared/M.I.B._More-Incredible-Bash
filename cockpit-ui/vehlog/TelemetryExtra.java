@@ -13,10 +13,11 @@ import org.osgi.framework.ServiceReference;
 
 /**
  * Subscribes to DSIPowerManagement (power state + clamp signal + BEM) and
- * DSIKeyPanel (steering-wheel OK button). With the instrument menu open
- * (opened by a roller turn, see ScrollPeek) a short press closes it and a
- * long press moves it to the next cockpit view; with the menu closed a long
- * press switches the cockpit between the car's map and CarPlay. Also keeps
+ * DSIKeyPanel (steering-wheel OK button). Three quick presses open the
+ * instrument menu (OkTriple, ScrollPeek.open). With the menu open a short
+ * press closes it and a long press moves it to the next cockpit view; with
+ * the menu closed a long press switches the cockpit between the car's map
+ * and CarPlay. Also keeps
  * the view file in step with the cockpit's VIEW button (cockpitPresentation).
  * Uses java.lang.reflect.Proxy so it stays firmware-portable across MIB2 trains.
  * Java 1.2 level for J9.
@@ -52,6 +53,9 @@ final class TelemetryExtra implements InvocationHandler {
     private static boolean keyDone;
     private static long lastToggleMs;
     private static int keyEvents;
+    private static final OkTriple triple = new OkTriple();
+    /* The press that opened the menu: its own release must not close it again. */
+    private static boolean openedByThisPress;
 
     private final String tag;
 
@@ -168,14 +172,28 @@ final class TelemetryExtra implements InvocationHandler {
             return;
         }
         int press = okPress(state);
+        if (state == KST_PRESSED) {
+            openedByThisPress = false;
+            if (!ScrollPeek.isOpen() && triple.press(System.currentTimeMillis())) {
+                openedByThisPress = ScrollPeek.open();
+            }
+            return;
+        }
         if (press == OK_SHORT) {
-            // Enter closes the instrument menu (always written, see ScrollPeek.close).
-            ScrollPeek.close();
+            if (openedByThisPress) {
+                openedByThisPress = false;
+                return;
+            }
+            // A short press closes the instrument menu (always written, see ScrollPeek.close).
+            if (ScrollPeek.close()) {
+                triple.reset();
+            }
             return;
         }
         if (press != OK_LONG) {
             return;
         }
+        triple.reset();
         long now = System.currentTimeMillis();
         if (now - lastToggleMs < TOGGLE_DEBOUNCE_MS) {
             return;

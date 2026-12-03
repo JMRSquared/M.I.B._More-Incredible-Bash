@@ -1,8 +1,10 @@
 # Custom virtual cockpit UI
 
-Turn the steering-wheel roller while the cockpit shows the map or CarPlay to
-open the menu and keep turning to move between pages. A short press of OK
-closes it. It never closes by itself. Holding OK while it shows moves it to
+Press the steering-wheel OK button (press the roller) three times quickly
+while the cockpit shows the map or CarPlay to open the menu, then turn the
+roller to move between pages. The three presses have to fit in 1.5 seconds. A
+short press of OK closes it. While the menu is shut the roller zooms the map
+as usual. It never closes by itself. Holding OK while it shows moves it to
 the next cockpit view's free area (large, sport, classic).
 
 ## Pages
