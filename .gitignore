@@ -6,3 +6,6 @@ cockpit-ui/.build/
 
 # Logs the scripts write to the SD card
 logs/
+
+# Python bytecode from the tools
+__pycache__/

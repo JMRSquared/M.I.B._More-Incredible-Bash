@@ -217,3 +217,15 @@ hw_check()
     esac
     return 1
 }
+
+# cockpit_ui_refresh: enable_hook.sh puts upstream's stream-player in
+# /mnt/app/navigation, where the custom virtual cockpit UI keeps its own build
+# (CarPlay fit, software decoding of the CarPlay map). Run after every
+# enable_hook.sh call so the cockpit keeps the UI's player and screens.
+cockpit_ui_refresh()
+{
+    if [ -s "$VOLUME/cockpit-ui/install_cockpit_ui.sh" ] && [ -s "$VOLUME/cockpit-ui/bin/stream-player" ]; then
+        echo "Installing the cockpit screens (instrument menu, car map, CarPlay)..."
+        sh "$VOLUME/cockpit-ui/install_cockpit_ui.sh" install || true
+    fi
+}

@@ -125,8 +125,6 @@ usage()
     echo "                    while that jar is active."
     echo "  --no-navignore    do not add the NavActiveIgnore patch when it is missing"
     echo "  --no-carplay      install the Android Auto map only, not the CarPlay map"
-    echo "  --carplay-mirror  CarPlay cockpit: wired map, wireless dongle mirrored"
-    echo "  --carplay-dongle  CarPlay mirror only, CarPlay settings left stock (for dongles)"
     echo "  --no-second-sink  register no second video service"
     echo "  --no-inject-meta  write no display_id/display_type fields"
     echo
@@ -257,8 +255,8 @@ while [ $# -gt 0 ]; do
         --keep-turn-by-turn) KEEP_TBT=1; shift ;;
         --no-navignore) KEEP_NAVIGNORE=1; shift ;;
         --no-carplay) CARPLAY=0; shift ;;
-        --carplay-mirror) CARPLAY=1; CARPLAY_MIRROR=1; shift ;;
-        --carplay-dongle) CARPLAY=1; CARPLAY_MIRROR=1; CARPLAY_NO_HYBRID=1; shift ;;
+        # Older menu entries; CarPlay has one mode now.
+        --carplay-mirror|--carplay-dongle) CARPLAY=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -529,35 +527,22 @@ fi
 # CLUSTERMAP_CARPLAY=0: the Android Auto map only. CarPlay's preload and
 # firewall rule are left out, for wireless adapters that do not get along
 # with them (#55, #56). The same as --no-carplay, from the card.
-CARPLAY_MIRROR=${CARPLAY_MIRROR:-0}
-CARPLAY_NO_HYBRID=${CARPLAY_NO_HYBRID:-0}
+# CarPlay has one mode for a cable and a wireless dongle (any value but 0;
+# the older mirror and dongle values mean the same). Where this unit's
+# CarPlay library is one the cockpit-map hook knows, libcarplay_hybrid.so is
+# used: an iPhone on the cable, once the unit has started, is offered the
+# cockpit screen and gets the real cockpit map; every other session (a
+# dongle, or a phone that connects during start-up) gets CarPlay's stock
+# replies and the main-screen mirror. cluster_screen.sh picks which one the
+# cockpit shows. Elsewhere libcarplay_mirror.so mirrors every phone.
 CP_CONF_VAL=`sed -n 's/^CLUSTERMAP_CARPLAY=\([01a-z]*\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
-if [ "$CP_CONF_VAL" = 0 ]; then
-    CARPLAY=0
-elif [ "$CP_CONF_VAL" = mirror ]; then
-    CARPLAY=1
-    CARPLAY_MIRROR=1
-elif [ "$CP_CONF_VAL" = dongle ]; then
-    CARPLAY=1
-    CARPLAY_MIRROR=1
-    CARPLAY_NO_HYBRID=1
-fi
-# Mirror mode is the fallback for wireless dongles. Where this unit's CarPlay
-# library is one the cockpit-map hook knows, libcarplay_hybrid.so is used: the
-# hook offers the iPhone the cockpit screen (a wired iPhone opens it and gets
-# the real map) and the mirror serves the main screen for dongles, which never
-# open it. cluster_screen.sh picks which one the cockpit shows.
-# CLUSTERMAP_CARPLAY=dongle (--carplay-dongle) keeps the mirror only, with
-# CarPlay's /info stock: the cockpit-screen offer is what a smartBox-2173
-# dongle would not connect with (RS3 8V2, 2026-11-30), and the mirror alone
-# connected. A wired iPhone is then mirrored too.
+[ "$CP_CONF_VAL" = 0 ] && CARPLAY=0
+CARPLAY_MIRROR=1
 CARPLAY_HYBRID=0
-if [ "$CARPLAY_MIRROR" -eq 1 ]; then
-    CARPLAY_PRELOAD=/mnt/app/eso/lib/gal_dualscreen/libcarplay_mirror.so
-    if [ "$CARPLAY_NO_HYBRID" -eq 0 ] && [ "$AIRPLAY_ALLOWED" -eq 1 ] && [ -r "$CARD_ROOT/carplay/libcarplay_hybrid.so" ]; then
-        CARPLAY_HYBRID=1
-        CARPLAY_PRELOAD=/mnt/app/eso/lib/gal_dualscreen/libcarplay_hybrid.so
-    fi
+CARPLAY_PRELOAD=/mnt/app/eso/lib/gal_dualscreen/libcarplay_mirror.so
+if [ "$AIRPLAY_ALLOWED" -eq 1 ] && [ -r "$CARD_ROOT/carplay/libcarplay_hybrid.so" ]; then
+    CARPLAY_HYBRID=1
+    CARPLAY_PRELOAD=/mnt/app/eso/lib/gal_dualscreen/libcarplay_hybrid.so
 fi
 
 # The settings owners have tested, by make (unit_make above): the cockpit
@@ -756,6 +741,9 @@ fi
 CONF_DECODER=`sed -n 's/^GAL_PLAYER_DECODER=\([^ 	]*\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | head -1`
 if [ "$CONF_DECODER" = auto ]; then
     if train_has "$PROFILES" "$TRAIN" hwdecode; then AUTO_DECODER=hw; else AUTO_DECODER=sw; fi
+    # The CarPlay mirror was only car-tested in software (the green menu
+    # entries wrote sw with it), so the mirror modes keep that.
+    [ "$CARPLAY" -eq 1 ] && [ "$CARPLAY_MIRROR" -eq 1 ] && AUTO_DECODER=sw
     if sed "s/^GAL_PLAYER_DECODER=auto[ 	]*$/GAL_PLAYER_DECODER=$AUTO_DECODER/" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" \
            > "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" &&
        mv "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf"; then
@@ -896,9 +884,7 @@ elif [ "$CARPLAY_MIRROR" -eq 1 ]; then
         if [ "$CARPLAY_OK" -eq 1 ]; then
             echo "Installed CarPlay ($CP_LIB) to: $PRELOAD_WRITE_DIR"
             if [ "$CARPLAY_HYBRID" -eq 1 ]; then
-                echo "CarPlay: wired iPhone gets the cockpit map; a wireless dongle gets the main-screen mirror."
-            elif [ "$CARPLAY_NO_HYBRID" -eq 1 ]; then
-                echo "CarPlay mirror only, CarPlay's own settings left stock (dongle mode): every phone is mirrored."
+                echo "CarPlay: an iPhone on the cable gets the cockpit map; a wireless dongle gets the main-screen mirror."
             else
                 echo "CarPlay mirror only: this unit's CarPlay library ($AIRPLAY_NOW bytes) is not one the cockpit-map hook knows."
             fi
@@ -982,6 +968,11 @@ if [ "$CP_FRAME" -gt 100 ]; then
     CP_W=`expr $MAP_W \* $CP_FRAME / 200 \* 2`
     CP_H=`expr $MAP_H \* $CP_FRAME / 200 \* 2`
 fi
+# The window itself can be odd: the RS3 8V2's is 1440x455, and a wired iPhone
+# ended the session as soon as it read a 1440x455 screen (logs 03-2, 03-4).
+# Every car where the CarPlay map works declares even sizes.
+CP_W=`expr $CP_W / 2 \* 2`
+CP_H=`expr $CP_H / 2 \* 2`
 # CLUSTERMAP_CARPLAY_ZOOM=<percent>, 50 to 200: the cockpit display's
 # zoomFactor, as RandomGenerated543's SEAT port sends it (70 there). Unset:
 # not sent, as before.
@@ -1037,8 +1028,11 @@ if [ "$CARPLAY_OK" -eq 1 ]; then
     SAFE_B=`expr $IN_B \* $CP_H / \( 480 - $BAND_MARGIN_H \) || :`
     SAFE_X=`expr $IN_L \* $CP_W / \( 800 - $BAND_MARGIN_W \) || :`
     SAFE_R=`expr $IN_R \* $CP_W / \( 800 - $BAND_MARGIN_W \) || :`
-    SAFE_W=`expr $CP_W - $SAFE_X - $SAFE_R || :`
-    SAFE_H=`expr $CP_H - $SAFE_Y - $SAFE_B || :`
+    # Even, as the screen size above.
+    SAFE_X=`expr $SAFE_X / 2 \* 2 || :`
+    SAFE_Y=`expr $SAFE_Y / 2 \* 2 || :`
+    SAFE_W=`expr \( $CP_W - $SAFE_X - $SAFE_R \) / 2 \* 2 || :`
+    SAFE_H=`expr \( $CP_H - $SAFE_Y - $SAFE_B \) / 2 \* 2 || :`
     # echo, not printf: some units have no printf binary
     if [ "$SAFE_W" -ge 160 ] && [ "$SAFE_H" -ge 120 ] &&
        { echo "x=$SAFE_X"; echo "y=$SAFE_Y"; echo "w=$SAFE_W"; echo "h=$SAFE_H"; } > "$CARPLAY_SAFEAREA"; then

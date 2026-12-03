@@ -5,9 +5,14 @@ effect after **Reboot unit**.
 
 ## VAG_AutoTech_x_GOC
 
+The disclaimer: you install and use this software at your own risk, and VAG
+AutoTech and Glen on Cars are not liable for any damage it causes. Press
+**Accept** to agree and open the menu. Every screen below is under it.
+
+## Accept
+
 | Entry | What it does |
 |---|---|
-| Set up this menu again | Links the menu into GEM again and turns on developer mode. Use it after a firmware update |
 | Reboot unit | Reboots the head unit after 10 seconds |
 
 ## CarPlay_cockpit
@@ -15,22 +20,19 @@ effect after **Reboot unit**.
 | Entry | What it does |
 |---|---|
 | 1. Status and compatibility check | Shows what is installed and whether this unit is supported |
-| 2. Install or update the cockpit map | Installs the cockpit map with the settings in `gal_dualscreen.conf` |
-| 3. CarPlay: wired map, dongle mirror | Wired iPhone: the real CarPlay cockpit map. Wireless dongle: the cockpit mirrors the CarPlay screen. Also installs the custom virtual cockpit UI |
-| 4. CarPlay: dongle only, stock CarPlay | The cockpit mirrors the CarPlay screen for every phone and CarPlay's own settings stay stock. Try this when a dongle does not connect with entry 3 |
-| 5. Turn CarPlay in the cockpit off | Takes CarPlay out of the cockpit and keeps the rest |
-| 6. Save logs to the SD card | Writes logs to `carplay-cockpit/run_logs/<number>/`. Run it before rebooting |
-| 7. Uninstall and restore the original files | Removes the CarPlay cockpit |
+| 2. Install or update, cable and dongle | An iPhone on the cable gets CarPlay's own cockpit map; a wireless dongle gets the centre-screen picture on the cockpit. Also installs the cockpit screens the custom virtual cockpit UI uses |
+| 3. Turn CarPlay in the cockpit off | Takes CarPlay out of the cockpit and keeps the rest |
+| 4. Save logs to the SD card | Writes logs to `carplay-cockpit/run_logs/<number>/`. Run it before rebooting |
+| 5. Uninstall and restore the original files | Removes the CarPlay cockpit |
 
 ### CarPlay_options
 
 | Entry | What it does |
 |---|---|
 | 1, 2. Cockpit map off / on | Off is needed for some wireless Android Auto adapters |
-| 3, 4. CarPlay map off / on | Off leaves CarPlay stock, for wireless dongles that cannot open the cockpit map |
-| 5, 6. Hardware decoder on / off | Decodes the video with the unit's decoder. Reconnect the phone afterwards |
-| 7, 8. Sharper map on / off | Sends the full cockpit frame |
-| 9, 10. Sharpest map 720p / 1080p | Higher resolutions. 1080p needs the hardware decoder |
+| 3, 4. Hardware decoder on / off | Android Auto: decodes the video with the unit's decoder. Reconnect the phone afterwards |
+| 5, 6. Sharper map on / off | Sends the full cockpit frame |
+| 7, 8. Sharpest map 720p / 1080p | Higher resolutions. 1080p needs the hardware decoder |
 
 ### CarPlay_support
 
@@ -47,7 +49,6 @@ effect after **Reboot unit**.
 | 1. Status | Shows whether the UI is installed and the live values it reads |
 | 2. Install or update | Installs the UI with the pages in `cockpit-ui/instruments.conf` |
 | 3. Uninstall | Removes the UI |
-| 4, 5, 6. Sport, Classic, Large view | Tells the UI which cockpit view you use, so it sits in the free area. The cockpit reports the large view itself but cannot tell sport from classic |
 
 ### Cockpit_UI_pages
 

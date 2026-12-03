@@ -11,6 +11,7 @@ echo "CLUSTERMAP_CARPLAY=0" >> "$CONF.new"
 mv "$CONF.new" "$CONF" || { rm -f "$CONF.new"; echo "FAIL: cannot update $CONF"; exit 1; }
 sh "$PKG/enable_hook.sh" --no-carplay
 RC=$?
+[ $RC -eq 0 ] && cockpit_ui_refresh
 if [ $RC -eq 0 ]; then
     echo "CarPlay map switched OFF (Android Auto map kept)."
     echo "Hold the power button for 10 seconds to reboot the unit."

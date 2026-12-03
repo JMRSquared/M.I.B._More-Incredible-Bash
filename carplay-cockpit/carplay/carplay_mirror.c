@@ -51,7 +51,17 @@
 
 #define MAX_FRAME_BYTES   (512 * 1024)
 #define MAX_PARAM_BYTES   4096
-#define RING_SLOTS        4
+#define RING_SLOTS        8
+/*
+ * Every frame since the last keyframe. The player connects after the stream
+ * has started (cluster_screen.sh starts it once the state file says
+ * streaming), and CarPlay sends a keyframe only now and then: on the RS3 a
+ * wired iPhone sent none in 6 s and a dongle took 19 s (logs 03-3), so the
+ * cockpit stayed on the car's map. Sending this first lets the player draw
+ * the current picture at once. Past GOP_MAX_BYTES it is dropped until the
+ * next keyframe, and a late player waits as before.
+ */
+#define GOP_MAX_BYTES     (3 * 1024 * 1024)
 
 struct NvssInput {
     void* data;
@@ -84,6 +94,10 @@ static uint8_t g_sps[MAX_PARAM_BYTES];
 static size_t  g_sps_len = 0;
 static uint8_t g_pps[MAX_PARAM_BYTES];
 static size_t  g_pps_len = 0;
+
+static uint8_t* g_gop = NULL;
+static size_t   g_gop_len = 0;
+static int      g_gop_valid = 0;
 
 static volatile int g_streaming = 0;
 static volatile int g_started = 0;
@@ -195,7 +209,9 @@ static void* tcp_server_thread(void* arg) {
     }
 
     uint8_t* local_buf = (uint8_t*)malloc(MAX_FRAME_BYTES);
+    uint8_t* gop_copy = (uint8_t*)malloc(GOP_MAX_BYTES);
     if (!local_buf) {
+        free(gop_copy);
         close(srv);
         return NULL;
     }
@@ -214,7 +230,36 @@ static void* tcp_server_thread(void* arg) {
         setsockopt(cli, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
         mirror_log("stream-player connected");
 
+        /* Start this player at the last keyframe: parameter sets, then every
+         * frame since. Frames queued before now are in that copy already. */
         int sent_params = 0;
+        size_t gop_n = 0, sps0 = 0, pps0 = 0;
+        uint8_t sps0_copy[MAX_PARAM_BYTES];
+        uint8_t pps0_copy[MAX_PARAM_BYTES];
+        pthread_mutex_lock(&g_lock);
+        if (gop_copy && g_gop_valid && g_gop_len > 0 && g_sps_len > 0 && g_pps_len > 0) {
+            gop_n = g_gop_len;
+            memcpy(gop_copy, g_gop, gop_n);
+            sps0 = g_sps_len;
+            pps0 = g_pps_len;
+            memcpy(sps0_copy, g_sps, sps0);
+            memcpy(pps0_copy, g_pps, pps0);
+            g_head = g_tail;
+            g_count = 0;
+        }
+        pthread_mutex_unlock(&g_lock);
+        if (gop_n > 0) {
+            if (send_all(cli, sps0_copy, sps0) < 0 || send_all(cli, pps0_copy, pps0) < 0 ||
+                send_all(cli, gop_copy, gop_n) < 0) {
+                close(cli);
+                mirror_log("stream-player disconnected");
+                continue;
+            }
+            sent_params = 1;
+            char msg[96];
+            snprintf(msg, sizeof(msg), "sent the picture since the last keyframe (%u KB)", (unsigned)(gop_n / 1024));
+            mirror_log(msg);
+        }
         for (;;) {
             size_t flen = 0;
             uint8_t sps_copy[MAX_PARAM_BYTES];
@@ -258,6 +303,7 @@ static void* tcp_server_thread(void* arg) {
         mirror_log("stream-player disconnected");
     }
     free(local_buf);
+    free(gop_copy);
     close(srv);
     return NULL;
 }
@@ -314,6 +360,7 @@ static void carplay_mirror_init(void) {
         g_ring[i].len = 0;
         g_ring[i].is_idr = 0;
     }
+    g_gop = (uint8_t*)malloc(GOP_MAX_BYTES);
 
     pthread_t th;
     if (pthread_create(&th, NULL, tcp_server_thread, NULL) == 0) {
@@ -353,6 +400,19 @@ int NvSSVideoDecode(void* handle, const struct NvssInput* input, int flags) {
             g_count++;
             pthread_cond_signal(&g_cond);
         }
+        if (is_idr) {
+            g_gop_len = 0;
+            g_gop_valid = g_gop != NULL;
+        }
+        if (g_gop_valid) {
+            if (g_gop_len + len <= GOP_MAX_BYTES) {
+                memcpy(g_gop + g_gop_len, bytes, len);
+                g_gop_len += len;
+            } else {
+                g_gop_valid = 0;
+                g_gop_len = 0;
+            }
+        }
         g_frame_count++;
         int first = !g_streaming;
         if (first) g_streaming = 1;
@@ -371,6 +431,10 @@ int NvSSVideoClose(void* handle) {
         real_nvss_close = (nvss_close_fn)dlsym(RTLD_NEXT, "NvSSVideoClose");
         if (!real_nvss_close) return 0;
     }
+    pthread_mutex_lock(&g_lock);
+    g_gop_valid = 0;
+    g_gop_len = 0;
+    pthread_mutex_unlock(&g_lock);
     if (g_streaming) {
         g_streaming = 0;
         write_state("idle");
