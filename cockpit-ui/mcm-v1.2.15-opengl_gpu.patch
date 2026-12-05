@@ -1,5 +1,5 @@
 diff --git a/player/opengl_gpu.cc b/player/opengl_gpu.cc
-index 5f167ca..6e9a46d 100644
+index 5f167ca..92007fb 100644
 --- a/player/opengl_gpu.cc
 +++ b/player/opengl_gpu.cc
 @@ -54,6 +54,22 @@ extern "C" {
@@ -25,7 +25,63 @@ index 5f167ca..6e9a46d 100644
  }
  
  // ---------------- Configuration & Performance Knobs ----------------
-@@ -651,8 +667,10 @@ static void* context_check_thread(void* arg) {
+@@ -515,11 +531,52 @@ static pthread_t g_switchThread;
+ static bool g_switchStarted = false;   /* g_switchLock */
+ static bool g_switchClosed = false;    /* g_switchLock: shutting down */
+ 
++/*
++ * --follow-mode (cluster_screen.sh): the cockpit shows this player only while
++ * MODE_FILE says carplay. The player keeps running and decoding while the
++ * car's map shows, so showing CarPlay again is one dmdt switch. A new player
++ * had to wait for a keyframe, which the phone or a dongle may not send for
++ * half a minute or more (03-7: none in 29 s and 21 s after the menu closed),
++ * and the cockpit stayed on the car's map.
++ */
++static const char* kModeFile = "/tmp/clustermap_mode";
++static bool g_followMode = false;             /* --follow-mode */
++static volatile bool g_shownNow = false;      /* the cockpit shows this player */
++
++static bool cockpit_wants_player() {
++    if (!g_followMode) return true;
++    char buf[16] = {0};
++    int fd = open(kModeFile, O_RDONLY);
++    if (fd < 0) return false;
++    ssize_t n = read(fd, buf, sizeof(buf) - 1);
++    close(fd);
++    return n >= 7 && strncmp(buf, "carplay", 7) == 0;
++}
++
+ static void* display_switch_thread(void* arg) {
+     (void)arg;
+-    dmdt_pair(g_dmdtShow, g_dmdtSelect, "cluster switched to the player");
+-    LOG("context: checked once a minute; switching back is %s (GAL_PLAYER_REASSERT)", g_reassert ? "on" : "off");
+-    g_switchDone = true;
++    bool first = true;
++    for (;;) {
++        pthread_mutex_lock(&g_switchLock);
++        bool closed = g_switchClosed;
++        pthread_mutex_unlock(&g_switchLock);
++        if (closed) break;
++        bool want = cockpit_wants_player();
++        if (want && !g_shownNow) {
++            dmdt_pair(g_dmdtShow, g_dmdtSelect, first ? "cluster switched to the player" : "cluster switched to the player again (screen: carplay)");
++            g_shownNow = true;
++            if (first) {
++                first = false;
++                LOG("context: checked once a minute; switching back is %s (GAL_PLAYER_REASSERT)", g_reassert ? "on" : "off");
++                g_switchDone = true;
++            }
++        } else if (!want && g_shownNow) {
++            dmdt_pair(g_dmdtRestore, g_dmdtSelect, "stock Kombi map shown, the player keeps decoding (screen: native)");
++            g_shownNow = false;
++        }
++        if (!g_followMode) break;
++        usleep(200000);
++    }
+     return NULL;
+ }
+ 
+@@ -651,8 +708,10 @@ static void* context_check_thread(void* arg) {
              pthread_mutex_lock(&g_switchLock);
              bool closed = g_switchClosed;
              pthread_mutex_unlock(&g_switchLock);
@@ -38,7 +94,13 @@ index 5f167ca..6e9a46d 100644
                  ++g_ctxReasserts;
                  dmdt_pair(g_dmdtShow, g_dmdtSelect, "cluster switched to the player again (GAL_PLAYER_REASSERT)");
                  g_ctxNextUs = now_us() + 5000000ULL;
-@@ -673,7 +691,7 @@ static void context_check_tick(uint64_t nowUs) {
+@@ -668,12 +727,12 @@ static void* context_check_thread(void* arg) {
+ 
+ /* Render thread, about once a second. */
+ static void context_check_tick(uint64_t nowUs) {
+-    if (!g_switchDone || g_ctxBusy) return;
++    if (!g_switchDone || g_ctxBusy || !g_shownNow) return;
+     if (g_ctxNextUs == 0) { g_ctxNextUs = nowUs + 5000000ULL; return; }
      if (nowUs < g_ctxNextUs) return;
      if (g_ctxThreadStarted) pthread_join(g_ctxThread, NULL);
      g_ctxThreadStarted = false;
@@ -47,7 +109,16 @@ index 5f167ca..6e9a46d 100644
      g_ctxBusy = true;
      if (pthread_create(&g_ctxThread, NULL, context_check_thread, NULL) == 0) g_ctxThreadStarted = true;
      else g_ctxBusy = false;
-@@ -2591,6 +2609,12 @@ int main(int argc, char* argv[]) {
+@@ -712,7 +771,7 @@ static void execute_final_commands() {
+     if (!started) return;
+     pthread_join(g_switchThread, NULL);
+     context_check_stop();
+-    dmdt_pair(g_dmdtRestore, g_dmdtSelect, "stock Kombi map restored");
++    if (g_shownNow) dmdt_pair(g_dmdtRestore, g_dmdtSelect, "stock Kombi map restored");
+ }
+ #else
+ static void request_display_switch() {}
+@@ -2591,11 +2650,21 @@ int main(int argc, char* argv[]) {
          return 0;
      }
      load_player_config();
@@ -60,7 +131,17 @@ index 5f167ca..6e9a46d 100644
      hd_step_consume();
      apply_player_priority();
  
-@@ -2701,6 +2725,15 @@ int main(int argc, char* argv[]) {
+     for (int i = 1; i < argc; ++i) {
+-        if (strcmp(argv[i], "--no-ack") == 0) {
++        if (strcmp(argv[i], "--follow-mode") == 0) {
++#ifdef __QNX__
++            g_followMode = true;
++#endif
++        } else if (strcmp(argv[i], "--no-ack") == 0) {
+ #if defined(__QNX__) || defined(__linux__)
+             g_noAck = true;
+             g_ackEveryFrame = false; /* CarPlay: no hook, no delimiters */
+@@ -2701,6 +2770,15 @@ int main(int argc, char* argv[]) {
      /* The hardware decoder fills the window with the frame, so at 800x480 it
       * is used only when the two are the same size; a 720p or 1080p stream
       * (CLUSTERMAP_720P/1080P) keeps its margins and is placed 1:1. */
@@ -76,7 +157,7 @@ index 5f167ca..6e9a46d 100644
      const bool hwAsked = g_hwDecoder;
      bool hdStream = g_streamFrameWidth > 800 || g_streamFrameHeight > 480;
      if (g_hwDecoder && !hdStream &&
-@@ -2882,6 +2915,32 @@ int main(int argc, char* argv[]) {
+@@ -2882,6 +2960,32 @@ int main(int argc, char* argv[]) {
  #endif
  
      InitGL();
@@ -109,7 +190,7 @@ index 5f167ca..6e9a46d 100644
      splash_init();
      ack_connect();
  
-@@ -3031,6 +3090,7 @@ int main(int argc, char* argv[]) {
+@@ -3031,6 +3135,7 @@ int main(int argc, char* argv[]) {
                          glUniform4f(g_matrixLoc, 1.402f, 0.34414f, 0.71414f, 1.772f);
                  }
  

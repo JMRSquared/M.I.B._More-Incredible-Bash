@@ -13,11 +13,11 @@ import org.osgi.framework.ServiceReference;
 
 /**
  * Subscribes to DSIPowerManagement (power state + clamp signal + BEM) and
- * DSIKeyPanel (steering-wheel OK button). Three quick presses open the
- * instrument menu (OkTriple, ScrollPeek.open). With the menu open a short
- * press closes it and a long press moves it to the next cockpit view. The
- * roller switches the cockpit between the car's map and CarPlay (ScrollPeek,
- * RollerWiggle). Also keeps
+ * DSIKeyPanel (steering-wheel OK and BACK buttons). Three quick OK presses
+ * open the instrument menu (OkTriple, ScrollPeek.open). With the menu open a
+ * short press of OK or one press of BACK closes it and a long OK press moves
+ * it to the next cockpit view. Three quick BACK presses with the menu shut
+ * switch the cockpit between the car's map and CarPlay. Also keeps
  * the view file in step with the cockpit's VIEW button (cockpitPresentation).
  * Uses java.lang.reflect.Proxy so it stays firmware-portable across MIB2 trains.
  * Java 1.2 level for J9.
@@ -33,6 +33,8 @@ final class TelemetryExtra implements InvocationHandler {
     private static final int KBD_MFW = 4;
     private static final int KBD_MFW_3GP = 8;
     private static final int KEY_MFW_ROLLER_LEFT = 40;
+    /* The BACK button (Constants.KEY_MFW_CANCEL); each press arrives as st=1, even five in one second (vehlog.log 03-x). */
+    private static final int KEY_MFW_CANCEL = 41;
     private static final int KST_RELEASED = 0;
     private static final int KST_PRESSED = 1;
     private static final int KST_LONGPRESSED = 3;
@@ -45,7 +47,6 @@ final class TelemetryExtra implements InvocationHandler {
 
     /* cluster_screen.sh shows the screen named in MODE_FILE: native or carplay. */
     private static final String MODE_FILE = "/tmp/clustermap_mode";
-    private static final String MODE_TMP = "/tmp/clustermap_mode.tmp";
     private static final String CARPLAY_UP = "/tmp/clustermap_carplay_up";
     private static final long TOGGLE_DEBOUNCE_MS = 1500L;
 
@@ -54,6 +55,7 @@ final class TelemetryExtra implements InvocationHandler {
     private static long lastToggleMs;
     private static int keyEvents;
     private static final OkTriple triple = new OkTriple();
+    private static final OkTriple backTriple = new OkTriple();
     /* The press that opened the menu: its own release must not close it again. */
     private static boolean openedByThisPress;
 
@@ -168,7 +170,16 @@ final class TelemetryExtra implements InvocationHandler {
         if (state != 0 || keyEvents <= 30) {
             VehLog.line("key2: kbd=" + kbd + " key=" + key + " st=" + state + " t=" + time + " v=" + valid);
         }
-        if (valid != 1 || (kbd != KBD_MFW && kbd != KBD_MFW_3GP) || key != KEY_MFW_ROLLER_LEFT) {
+        if (valid != 1 || (kbd != KBD_MFW && kbd != KBD_MFW_3GP)) {
+            return;
+        }
+        if (key == KEY_MFW_CANCEL) {
+            if (state == KST_PRESSED) {
+                backPressed(System.currentTimeMillis());
+            }
+            return;
+        }
+        if (key != KEY_MFW_ROLLER_LEFT) {
             return;
         }
         int press = okPress(state);
@@ -201,6 +212,25 @@ final class TelemetryExtra implements InvocationHandler {
         lastToggleMs = now;
         if (ScrollPeek.isOpen()) {
             cycleView();
+        }
+    }
+
+    /**
+     * BACK closes the menu when it shows. With the menu shut, three quick
+     * presses switch the cockpit between the car's map and CarPlay; the press
+     * that closed the menu does not count towards them.
+     */
+    private static void backPressed(long now) {
+        if (ScrollPeek.isOpen()) {
+            if (ScrollPeek.close()) {
+                VehLog.line("BACK pressed: menu closed");
+            }
+            backTriple.reset();
+            triple.reset();
+            return;
+        }
+        if (backTriple.press(now)) {
+            cycleScreen("BACK pressed 3 times");
         }
     }
 
@@ -368,36 +398,35 @@ final class TelemetryExtra implements InvocationHandler {
         return "native";
     }
 
-    /** The car's own map and CarPlay (when connected) take turns; the vehicle screen is never a mode. */
-    static String nextMode(String cur, boolean carplayUp) {
-        if (cur.equals("native") && carplayUp) {
-            return "carplay";
-        }
-        return "native";
-    }
+    /*
+     * Asks cluster_screen.sh to switch between the car's map and CarPlay: it
+     * owns MODE_FILE. A rename in /tmp fails on the car (/tmp is shared
+     * memory), which left MODE_FILE missing and so always "native" (03-7), so
+     * the request is a counter written in place, as PEEK_FILE is.
+     */
+    private static final String SWITCH_FILE = "/tmp/clustermap_switch";
+    private static int switchCount;
 
     static void cycleScreen(String why) {
+        if (switchCount == 0) {
+            switchCount = (int) (System.currentTimeMillis() % 100000L) * 10;
+        }
+        switchCount++;
+        FileOutputStream out = null;
         try {
-            String cur = readMode();
-            String next = nextMode(cur, new File(CARPLAY_UP).exists());
-            if (next.equals(cur)) {
-                VehLog.line(why + ": screen stays " + cur + " (CarPlay not connected)");
-                return;
-            }
-            FileOutputStream out = new FileOutputStream(MODE_TMP);
-            try {
-                out.write((next + "\n").getBytes("ISO-8859-1"));
-            } finally {
-                out.close();
-            }
-            File f = new File(MODE_FILE);
-            if (!new File(MODE_TMP).renameTo(f)) {
-                f.delete();
-                new File(MODE_TMP).renameTo(f);
-            }
-            VehLog.line(why + ": screen " + cur + " -> " + next);
+            out = new FileOutputStream(SWITCH_FILE);
+            out.write((switchCount + "\n").getBytes("ISO-8859-1"));
+            VehLog.line(why + ": screen switch asked (now " + readMode()
+                    + (new File(CARPLAY_UP).exists() ? ", CarPlay connected)" : ", CarPlay not connected)"));
         } catch (Throwable t) {
             VehLog.line("screen switch failed: " + t);
+        } finally {
+            if (out != null) {
+                try {
+                    out.close();
+                } catch (Throwable ignored) {
+                }
+            }
         }
     }
 

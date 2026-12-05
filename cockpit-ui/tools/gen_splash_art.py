@@ -1,41 +1,32 @@
 #!/usr/bin/env python3
-"""Writes src/splash_art.h: the start-up splash the CarPlay player shows in
-the cockpit for 3.5 s before the phone's map.
+"""Writes src/splash_art.h: the pieces of the start-up splash (splash_anim.h),
+in two sizes: LARGE for the large map view, SMALL for the sport and classic
+views. Each piece is straight-alpha RGBA:
 
-The splash is the Glen on Cars logo, centred, with the website under it in
-the menu's font (Titillium Web). The player also turns a
-dot round (SPLASH_CX, SPLASH_CY); SPLASH_DOT is 0 so that dot has no size and
-is not drawn.
-Needs Pillow: python3 tools/gen_splash_art.py [path/to/glen-on-cars-logo.png]
+    VAG  the VAG Auto Tech logo          GOC  the Glen on Cars logo
+    UVAG https://vagautotech.co.za       UGOC https://glenoncars.com
+
+The logos come from tools/gen_credits_art.py's loaders (drawn on black,
+alpha is the brightness). The websites are Titillium Web Regular, grey 205.
+Also writes setup/splash/setup.png, the still picture the head unit shows
+while the SD card sets up the GEM menu, with the same logos.
+Needs Pillow: python3 tools/gen_splash_art.py
 """
 import os
 import sys
 
 from PIL import Image, ImageDraw, ImageFont
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gen_credits_art as logos  # noqa: E402
+
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOURCE = "/mnt/tank/media/herdr/VAG-AutoTech-x-GOC/glen-on-cars-logo.png"
-W, H = 300, 176
-LOGO_W = 260
-URL = "https://glenoncars.com"
-URL_FONT = os.path.join(HERE, "fonts", "TitilliumWeb-Regular.ttf")
-URL_PX = 17
-URL_GAP = 10
+FONT = os.path.join(HERE, "fonts", "TitilliumWeb-Regular.ttf")
+LIGHT = os.path.join(HERE, "fonts", "TitilliumWeb-Light.ttf")
 URL_GREY = 205
-
-
-def logo(path, width):
-    """The logo on black, as straight-alpha RGBA: alpha is the brightest channel."""
-    im = Image.open(path).convert("RGB")
-    im = im.crop(im.point(lambda v: 255 if v > 24 else 0).convert("L").getbbox())
-    im = im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
-    out = Image.new("RGBA", im.size)
-    px = []
-    for r, g, b in im.getdata():
-        a = max(r, g, b)
-        px.append((r * 255 // a, g * 255 // a, b * 255 // a, a) if a else (0, 0, 0, 0))
-    out.putdata(px)
-    return out
+# name, VAG logo width, website size in px. The Glen on Cars logo is 0.62 of the VAG logo's height.
+SIZES = [("LARGE", 200, 16), ("SMALL", 150, 13)]
+GOC_RATIO = 0.62
 
 
 def text(s, font_path, px, grey):
@@ -48,30 +39,64 @@ def text(s, font_path, px, grey):
     return out
 
 
-def art(path):
-    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    mark = logo(path, LOGO_W)
-    url = text(URL, URL_FONT, URL_PX, URL_GREY)
-    # The logo and the website under it, centred together.
-    y = (H - mark.height - URL_GAP - url.height) // 2
-    im.alpha_composite(mark, ((W - mark.width) // 2, y))
-    im.alpha_composite(url, ((W - url.width) // 2, y + mark.height + URL_GAP))
-    return im
+def pieces(vag_w, url_px):
+    vag = logos.vag(logos.VAG, vag_w)
+    goc = logos.goc(logos.GOC, round(vag.height * GOC_RATIO))
+    return [("VAG", vag), ("GOC", goc), ("UVAG", text("https://vagautotech.co.za", FONT, url_px, URL_GREY)),
+            ("UGOC", text("https://glenoncars.com", FONT, url_px, URL_GREY))]
+
+
+def emit(f, name, im):
+    data = im.tobytes()
+    f.write("#define %s_W %d\n#define %s_H %d\n" % (name, im.width, name, im.height))
+    f.write("static const unsigned char k%s[%d] = {\n" % (name, len(data)))
+    for i in range(0, len(data), 24):
+        f.write("    " + ",".join(str(b) for b in data[i:i + 24]) + ",\n")
+    f.write("};\n")
+
+
+def setup_png(path):
+    """800x480 on the cockpit-glass black: both logos, a blue rule between them, the status under them."""
+    W, H = 800, 480
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 255))
+    px = im.load()
+    for y in range(H):
+        for x in range(W):
+            dx, dy = (x - W / 2) / (W / 2 + 40), (y - H / 2) / (H / 2 + 30)
+            d = dx * dx + dy * dy
+            v = 0 if d >= 1 else int(26 * (1 - d))
+            px[x, y] = (v, v, v + v // 6, 255)
+    p = dict(pieces(230, 17))
+    vag, goc = p["VAG"], p["GOC"]
+    gap = 52
+    x0 = (W - (vag.width + gap + goc.width)) // 2
+    cy = 190
+    im.alpha_composite(vag, (x0, cy - vag.height // 2))
+    im.alpha_composite(goc, (x0 + vag.width + gap, cy - goc.height // 2))
+    d = ImageDraw.Draw(im)
+    dx = x0 + vag.width + gap // 2
+    d.line([(dx, cy - vag.height * 0.45), (dx, cy + vag.height * 0.45)], fill=(60, 110, 230), width=2)
+    for s, font, px_, grey, y in (("Setting up the GEM menu", FONT, 26, 232, 318),
+                                  ("Keep the ignition on. This takes 2 to 5 minutes.", FONT, 18, 160, 360)):
+        t = text(s, font, px_, grey)
+        im.alpha_composite(t, ((W - t.width) // 2, y))
+    im.convert("RGB").save(path)
 
 
 def main():
-    px = art(sys.argv[1] if len(sys.argv) > 1 else SOURCE).tobytes()
     out = os.path.join(HERE, "src", "splash_art.h")
     with open(out, "w") as f:
-        f.write("/* Generated by tools/gen_splash_art.py (Glen on Cars logo splash). */\n")
-        f.write("#define SPLASH_W %d\n#define SPLASH_H %d\n" % (W, H))
-        f.write("#define SPLASH_CX %.2ff\n#define SPLASH_CY %.2ff\n" % (W / 2, H / 2))
-        f.write("#define SPLASH_ORBIT 0.00f\n#define SPLASH_DOT 0.00f\n")
-        f.write("static const unsigned char kSplashArt[%d] = {\n" % len(px))
-        for i in range(0, len(px), 24):
-            f.write("    " + ",".join(str(b) for b in px[i:i + 24]) + ",\n")
-        f.write("};\n")
+        f.write("/* Generated by tools/gen_splash_art.py (start-up splash pieces, straight-alpha RGBA). */\n")
+        # The CarPlay player (splash.h) and the cockpit UI (vehlog_dash.h) both include it.
+        f.write("#ifndef SPLASH_ART_H\n#define SPLASH_ART_H\n")
+        for size, vag_w, url_px in SIZES:
+            for name, im in pieces(vag_w, url_px):
+                emit(f, "SPLASH_%s_%s" % (name, size), im)
+        f.write("#endif /* SPLASH_ART_H */\n")
     print("wrote", out)
+    png = os.path.join(os.path.dirname(HERE), "setup", "splash", "setup.png")
+    setup_png(png)
+    print("wrote", png)
 
 
 if __name__ == "__main__":

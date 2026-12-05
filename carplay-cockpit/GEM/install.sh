@@ -86,7 +86,7 @@ if train_supported; then
     echo
     if [ $RC -eq 0 ]; then
         [ "$CP_MODE" = 0 ] || echo "CarPlay: an iPhone on the cable gets the cockpit map; a wireless dongle is mirrored on the cockpit."
-        [ "$CP_MODE" = 0 ] || echo "Plug the cable in after the unit has started; during start-up the cockpit shows the mirror."
+        [ "$CP_MODE" = 0 ] || echo "A cable plugged in during start-up gets the mirror first; CarPlay reconnects once about 65 s after start-up for the cockpit map."
         echo "CLUSTERMAP_INSTALL_OK"
     else
         echo "CLUSTERMAP_INSTALL_FAILED (code $RC). Read the messages above."

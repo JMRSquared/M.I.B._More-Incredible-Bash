@@ -11,7 +11,8 @@ only after changing source.
 | `carplay-cockpit/carplay/libcarplay_*.so` | `carplay-cockpit/carplay/*.c` | `cockpit-ui/build_cockpit_ui.sh carplay` |
 | `esd/Launcher-sda0.esd`, `esd/Launcher-MHIG-sda0.esd` | `tools/gen_menu.py` | `python3 tools/gen_menu.py` |
 | `cockpit-ui/src/vdash_font.h` | `cockpit-ui/fonts/` | `python3 cockpit-ui/tools/gen_vdash_font.py` |
-| `cockpit-ui/src/splash_art.h` | `cockpit-ui/tools/gen_splash_art.py` | `python3 cockpit-ui/tools/gen_splash_art.py` |
+| `cockpit-ui/src/splash_art.h`, `setup/splash/setup.png` | `cockpit-ui/tools/gen_splash_art.py` | `python3 cockpit-ui/tools/gen_splash_art.py` |
+| `cockpit-ui/src/credits_art.h` | `cockpit-ui/tools/gen_credits_art.py` | `python3 cockpit-ui/tools/gen_credits_art.py` |
 
 Each build writes a `.sha1` file next to the binary. The build cache lives in
 `cockpit-ui/.build/`, which git ignores.

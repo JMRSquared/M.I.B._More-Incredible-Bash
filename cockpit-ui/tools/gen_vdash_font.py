@@ -42,6 +42,11 @@ FACES = [
     ("LABEL15", "TitilliumWeb-SemiBold.ttf", 15, ASCII),
     ("SCALE13", "TitilliumWeb-SemiBold.ttf", 13, ASCII),
     ("CAP12", "TitilliumWeb-SemiBold.ttf", 12, ASCII),
+    # credits page: title, disclaimer, websites, small print
+    ("CR14", "TitilliumWeb-Regular.ttf", 14, ASCII),
+    ("CR13", "TitilliumWeb-Regular.ttf", 13, ASCII),
+    ("CR12", "TitilliumWeb-Regular.ttf", 12, ASCII),
+    ("CR11", "TitilliumWeb-Regular.ttf", 11, ASCII),
 ]
 
 

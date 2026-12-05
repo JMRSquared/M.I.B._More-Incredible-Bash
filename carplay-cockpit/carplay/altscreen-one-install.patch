@@ -1,8 +1,8 @@
 diff --git a/thirdparty/mhi2_altscreen_carplay/libaltscreen111_gen2.c b/thirdparty/mhi2_altscreen_carplay/libaltscreen111_gen2.c
-index 4ff59b1..97b315a 100644
+index 4ff59b1..cc65159 100644
 --- a/thirdparty/mhi2_altscreen_carplay/libaltscreen111_gen2.c
 +++ b/thirdparty/mhi2_altscreen_carplay/libaltscreen111_gen2.c
-@@ -2111,6 +2111,85 @@ static int flight_sensitive_key(const char *key)
+@@ -2111,6 +2111,181 @@ static int flight_sensitive_key(const char *key)
      return 0;
  }
  
@@ -25,6 +25,10 @@ index 4ff59b1..97b315a 100644
 +static volatile int g_plain_session;
 +static volatile uint64_t g_plain_decided_ms;
 +static int g_boot_hold_s = -1;
++/* Bumped at every session decision and whole-session teardown: a reconnect
++ * timer only acts on the session it was started for. */
++static volatile unsigned g_session_seq;
++static void boot_reconnect_arm(void);
 +
 +static int sender_text_has(const char *text, const char *needle)
 +{
@@ -71,11 +75,103 @@ index 4ff59b1..97b315a 100644
 +    else if(up_s<(uint64_t)g_boot_hold_s) why="the unit is still starting";
 +    g_plain_session=why!=NULL;
 +    g_plain_decided_ms=monotonic_ms();
++    g_session_seq++;
 +    /* The model and OS build only: never the name or a device identifier. */
 +    logf_u2("VAGX session: model=%s os=%s uptime=%llus -> %s%s%s",
 +            model[0]?model:"<none>",os[0]?os:"<none>",(unsigned long long)up_s,
 +            why?"stock CarPlay, main-screen mirror (":"cockpit map offered",
 +            why?why:"",why?")":"");
++    if(why && strcmp(why,"the unit is still starting")==0)boot_reconnect_arm();
++}
++
++/*
++ * VAG AutoTech x GOC v2: an iPhone on the cable that connected during
++ * start-up got the mirror, and only a new connection reads /info again. Once
++ * start-up is over (the hold plus BOOT_RECONNECT_SETTLE_S) this closes that
++ * session's AirPlay control connection (local TCP port 5000, peer on the
++ * USB link), as unplugging the cable does; the unit's smartphone manager
++ * then starts CarPlay again and the new session is offered the cockpit map.
++ * Once per boot (marker in /tmp), never for a dongle or a session that has
++ * already ended. ALTSCREEN111_BOOT_RECONNECT=0 turns it off.
++ */
++#define BOOT_RECONNECT_MARKER "/tmp/mibr-alt111-boot-reconnect.done"
++#define BOOT_RECONNECT_SETTLE_S 5
++#define AIRPLAY_CONTROL_PORT 5000
++
++static void *boot_reconnect_worker(void *arg)
++{
++    unsigned seq=(unsigned)(uintptr_t)arg;
++    uint64_t due_ms=((uint64_t)g_boot_hold_s+BOOT_RECONNECT_SETTLE_S)*1000u;
++    int fd,closed=0,seen=0;
++    while(monotonic_ms()<due_ms){
++        if(g_session_seq!=seq){
++            logf_u2("VAGX reconnect: the start-up session ended by itself; nothing to do");
++            return NULL;
++        }
++        usleep(500000);
++    }
++    if(g_session_seq!=seq){
++        logf_u2("VAGX reconnect: the start-up session ended by itself; nothing to do");
++        return NULL;
++    }
++    {
++        int m=open(BOOT_RECONNECT_MARKER,O_WRONLY|O_CREAT|O_EXCL,0644);
++        if(m<0){
++            logf_u2("VAGX reconnect: already done on this boot; the mirror stays");
++            return NULL;
++        }
++        close(m);
++    }
++    for(fd=0;fd<1024;++fd){
++        struct sockaddr_in6 me,peer;
++        socklen_t ml=sizeof(me),pl=sizeof(peer);
++        int type=0; socklen_t tl=sizeof(type);
++        if(getsockopt(fd,SOL_SOCKET,SO_TYPE,&type,&tl)!=0 || type!=SOCK_STREAM)continue;
++        if(getsockname(fd,(struct sockaddr *)&me,&ml)!=0 || me.sin6_family!=AF_INET6)continue;
++        if(getpeername(fd,(struct sockaddr *)&peer,&pl)!=0)continue;
++        seen++;
++        /* fe80::/10: the iPhone on the USB link. */
++        if(ntohs(me.sin6_port)!=AIRPLAY_CONTROL_PORT ||
++           peer.sin6_addr.s6_addr[0]!=0xfe || (peer.sin6_addr.s6_addr[1]&0xc0)!=0x80){
++            logf_u2("VAGX reconnect: fd %d local port %u peer port %u left alone",fd,
++                    (unsigned)ntohs(me.sin6_port),(unsigned)ntohs(peer.sin6_port));
++            continue;
++        }
++        if(shutdown(fd,SHUT_RDWR)==0){
++            closed++;
++            logf_u2("VAGX reconnect: closed the start-up session's control connection (fd %d, peer port %u)",
++                    fd,(unsigned)ntohs(peer.sin6_port));
++        }else{
++            logf_u2("VAGX reconnect: shutdown fd %d failed errno=%d",fd,errno);
++        }
++    }
++    if(!closed)logf_u2("VAGX reconnect: no control connection on port %d among %d connected sockets; the mirror stays",
++                       AIRPLAY_CONTROL_PORT,seen);
++    return NULL;
++}
++
++static void boot_reconnect_arm(void)
++{
++    const char *e=getenv("ALTSCREEN111_BOOT_RECONNECT");
++    pthread_t t;
++    pthread_attr_t at;
++    struct stat st;
++    if(e && e[0]=='0'){
++        logf_u2("VAGX reconnect: off (ALTSCREEN111_BOOT_RECONNECT=0); plug the cable in again for the cockpit map");
++        return;
++    }
++    if(stat(BOOT_RECONNECT_MARKER,&st)==0){
++        logf_u2("VAGX reconnect: already done on this boot; the mirror stays");
++        return;
++    }
++    pthread_attr_init(&at);
++    pthread_attr_setdetachstate(&at,PTHREAD_CREATE_DETACHED);
++    if(pthread_create(&t,&at,boot_reconnect_worker,(void *)(uintptr_t)g_session_seq)==0)
++        logf_u2("VAGX reconnect: armed; at %ds after start-up this session reconnects for the cockpit map",
++                g_boot_hold_s+BOOT_RECONNECT_SETTLE_S);
++    else
++        logf_u2("VAGX reconnect: no timer thread errno=%d",errno);
++    pthread_attr_destroy(&at);
 +}
 +
 +/* /info belongs to the session whose first SETUP came just before it;
@@ -88,7 +184,7 @@ index 4ff59b1..97b315a 100644
  static const char *flight_cfstring(CFStringRef s, char *buf, size_t cap)
  {
      const char *p;
-@@ -2392,6 +2471,10 @@ CFDictionaryRef AirPlayCopyServerInfo(AirPlayReceiverSessionRef session, CFArray
+@@ -2392,6 +2567,10 @@ CFDictionaryRef AirPlayCopyServerInfo(AirPlayReceiverSessionRef session, CFArray
      }
      base=g_real_serverinfo(session,properties,mac,outErr);
      if(!g_enabled||!base)return base;
@@ -99,7 +195,7 @@ index 4ff59b1..97b315a 100644
  
      info=dict_clone(base);
      if(!info)return base;
-@@ -3565,6 +3648,8 @@ static OSStatus mibr_session_setup(AirPlayReceiverSessionRef s, CFDictionaryRef
+@@ -3565,6 +3744,8 @@ static OSStatus mibr_session_setup(AirPlayReceiverSessionRef s, CFDictionaryRef
      uint64_t cid=0;
  
      log_stream_types("SETUP entry",request);
@@ -108,7 +204,7 @@ index 4ff59b1..97b315a 100644
  
      /*
       * Recovered IRC ordering: pass the original request to stock first.
-@@ -3635,7 +3720,7 @@ static OSStatus mibr_session_start(AirPlayReceiverSessionRef s, void *info)
+@@ -3635,7 +3816,7 @@ static OSStatus mibr_session_start(AirPlayReceiverSessionRef s, void *info)
      /* mib-cluster-map: a new session starts from what the car said last. */
      if(g2_night_mode>=0)g2_night_send=1;
      OSStatus e=call_stock_start(s,info);
@@ -117,3 +213,11 @@ index 4ff59b1..97b315a 100644
          set_active_session(s);
          gen2_set_command_ready(1);
      }
+@@ -3678,6 +3859,7 @@ static void mibr_session_teardown(AirPlayReceiverSessionRef s, CFDictionaryRef r
+      * 111 or by adding timing workarounds here.
+      */
+     int full_session = (request == NULL);
++    if(full_session)g_session_seq++;
+ 
+     logf_u2("GEN2 TEARDOWN entry request=%s reason=%d alt=%d main110=%d otherStreams=%d private111_decoupled=1",
+             request?"dict":"NULL",(int)reason,has_alt,has_main,other);

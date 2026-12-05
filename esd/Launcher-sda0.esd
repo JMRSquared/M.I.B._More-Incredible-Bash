@@ -9,7 +9,7 @@ screen VAG_AutoTech_x_GOC main
 
 keyValue
     value   String sys 0x00000000 0
-    label   "VAG AutoTech x GOC 1.0.0"
+    label   "VAG AutoTech x GOC 2.0.0 (09/12/2026)"
     poll    0
 
 keyValue
@@ -71,7 +71,7 @@ screen Accept VAG_AutoTech_x_GOC
 
 keyValue
     value   String sys 0x00000000 0
-    label   "VAG AutoTech x GOC 1.0.0"
+    label   "VAG AutoTech x GOC 2.0.0 (09/12/2026)"
     poll    0
 
 keyValue
@@ -121,7 +121,7 @@ script
 
 keyValue
     value   String sys 0x00000000 0
-    label   "Roller up-down-up-down switches the cockpit between CarPlay and the car's map."
+    label   "Press BACK 3 times quickly to switch the cockpit between CarPlay and the car's map."
     poll    0
 
 script
@@ -220,7 +220,7 @@ keyValue
 
 keyValue
     value   String sys 0x00000000 0
-    label   "Press OK 3 times quickly on the map to open it, press OK once to close it."
+    label   "Press OK 3 times quickly on the map to open it, press OK or BACK once to close it."
     poll    0
 
 script

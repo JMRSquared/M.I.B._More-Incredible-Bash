@@ -3,9 +3,18 @@
 Press the steering-wheel OK button (press the roller) three times quickly
 while the cockpit shows the map or CarPlay to open the menu, then turn the
 roller to move between pages. The three presses have to fit in 1.5 seconds. A
-short press of OK closes it. While the menu is shut the roller zooms the map
-as usual. It never closes by itself. Holding OK while it shows moves it to
-the next cockpit view's free area (large, sport, classic).
+short press of OK or one press of BACK closes it. While the menu is shut the roller zooms the map
+as usual, or CarPlay's own cockpit map while that shows (`carplay_zoom` in
+`cockpit-ui/fueloverlay.conf`: on, reverse or off). It never closes by
+itself. Holding OK while it shows moves it to the next cockpit view's free
+area (large, sport, classic).
+
+The first time the menu opens after a reboot it plays the VAG Auto Tech and
+Glen On Cars splash: both logos slide in, a light sweeps across them and the
+websites appear under them. After 3 seconds it fades into the page.
+`ui_splash=off` in the same file turns that off. CarPlay plays the same splash
+each time it comes onto the cockpit, and the SD card setup shows both logos on
+the centre screen.
 
 ## Pages
 
@@ -16,6 +25,7 @@ the next cockpit view's free area (large, sport, classic).
 | Fuel and ethanol mix | The same level in litres (level % of `tank_litres`) and, per ethanol blend, the litres of ethanol fuel to add so the whole tank becomes that blend |
 | Gearbox oil | Temperature in °C, red from 110 °C up ("Too hot") |
 | Battery | Voltage, red below 12.0 V ("Low") |
+| Credits | Always the last page: VAG Auto Tech & Glen On Cars, the disclaimer, support, the version and both websites with their logos. It cannot be removed |
 
 A value the car has not sent, or one older than 10 seconds, shows "-". The UI
 only shows values the car reports, with units the car defines. It never

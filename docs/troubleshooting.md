@@ -8,8 +8,9 @@
 | The cockpit shows the car's own map | Check the cockpit is in map view. Unplug the phone, wait ten seconds and plug it in again |
 | CarPlay works on the centre screen through a dongle, but the cockpit keeps the car's map | Run **CarPlay_cockpit** > **2. Install or update, cable and dongle** and reboot |
 | A dongle connects, then drops every few seconds | In the dongle's own app turn automatic standby off and update its firmware |
-| The cable connects and drops at once, or the cockpit shows the centre-screen picture with a cable | The phone was plugged in while the unit was starting. Unplug it and plug it in again once the centre screen is up |
-| CarPlay leaves the cockpit and the car's map comes back | Turning the roller up-down-up-down switches the cockpit between the car's map and CarPlay. Do it again to get CarPlay back |
+| The cable connects and drops at once, or the cockpit shows the centre-screen picture with a cable | The phone was plugged in while the unit was starting. CarPlay reconnects once by itself about 65 seconds after start-up. If the mirror stays, unplug the cable and plug it in again |
+| The roller zooms the CarPlay cockpit map the wrong way | Set `carplay_zoom=reverse` in `cockpit-ui/fueloverlay.conf` and run **Virtual_cockpit_UI** > **2. Install or update** |
+| CarPlay leaves the cockpit and the car's map comes back | Three quick presses of the steering-wheel BACK button switch the cockpit between the car's map and CarPlay. Press BACK three times again to get CarPlay back |
 | The map goes blank when a route starts, or the cockpit says "navigation on mobile device is active" | NavActiveIgnore is not loaded. Set `CLUSTERMAP_ADD_NAVIGNORE=1` in `carplay-cockpit/gal_dualscreen.conf` and install again |
 | Black cockpit with the hardware decoder on | **CarPlay_options** > **4. Hardware decoder off** |
 | The menu does not open | Press OK three times within 1.5 seconds while the cockpit shows the map. If it still does not open, run **Virtual_cockpit_UI** > **1. Status**. It shows whether the UI is installed and the live values it reads |

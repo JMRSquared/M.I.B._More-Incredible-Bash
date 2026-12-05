@@ -48,7 +48,7 @@ MENU = [
     ("CarPlay_cockpit", "Accept", [
         ("text", "CarPlay cockpit"),
         ("run", "carplay_status.sh", "1. Status and compatibility check"),
-        ("text", "Roller up-down-up-down switches the cockpit between CarPlay and the car's map."),
+        ("text", "Press BACK 3 times quickly to switch the cockpit between CarPlay and the car's map."),
         ("run", "carplay_install.sh", "2. Install or update, cable and dongle (needs reboot)"),
         ("run", "carplay_carplay_off.sh", "3. Turn CarPlay in the cockpit off (needs reboot)"),
         ("run", "carplay_savelogs.sh", "4. Save logs to the SD card"),
@@ -76,7 +76,7 @@ MENU = [
     ]),
     ("Virtual_cockpit_UI", "Accept", [
         ("text", "Custom virtual cockpit UI"),
-        ("text", "Press OK 3 times quickly on the map to open it, press OK once to close it."),
+        ("text", "Press OK 3 times quickly on the map to open it, press OK or BACK once to close it."),
         ("run", "cockpit_ui_status.sh", "1. Status"),
         ("run", "cockpit_ui_install.sh", "2. Install or update (needs reboot)"),
         ("run", "cockpit_ui_uninstall.sh", "3. Uninstall (needs reboot)"),

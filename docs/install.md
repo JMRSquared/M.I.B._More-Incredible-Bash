@@ -59,13 +59,14 @@ and open the menu, then pick what you want:
 Then reboot from the menu. iPhone: once after installing, tap **Forget This
 Car** in the phone's CarPlay settings and connect it again.
 
-With the iPhone on a cable the cockpit shows CarPlay's own cockpit map. Plug
-the cable in after the unit has started: a phone that connects during the
-first minute gets the centre-screen picture until it is plugged in again.
+With the iPhone on a cable the cockpit shows CarPlay's own cockpit map, and
+the roller zooms it. A phone that is plugged in while the unit is starting
+first gets the centre-screen picture; about 65 seconds after start-up CarPlay
+reconnects once by itself and the cockpit then shows CarPlay's own map.
 Through a wireless CarPlay dongle the cockpit shows the same picture as the
 centre screen. Nothing needs changing between the two. To switch the cockpit
-between the car's map and CarPlay, turn the steering-wheel roller one tick
-up, one down, one up and one down within a few seconds.
+between the car's map and CarPlay, press the steering-wheel BACK button three
+times within 1.5 seconds.
 
 ## Updating
 

@@ -204,6 +204,7 @@ public final class VehLog implements Runnable {
                     line("updates so far: oil=" + oilCount + " coolant=" + coolantCount + " dyn=" + dynCount + " view=" + viewCount);
                     line(TelemetryExtra.stats());
                     line(ScrollPeek.stats());
+                    line(CarPlayZoom.stats());
                     line(ExlapProbe.stats());
                     line(Listen.stats());
                     line(Fuel.stats());
