@@ -32,6 +32,10 @@
  *   overview               the fuel, temp and battery pages on one page (its
  *                          key is not read; write "-")
  *
+ * The credits page (VAG Auto Tech & Glen On Cars, the disclaimer, support,
+ * version and both websites) is always the last page on the roller. It is
+ * not in instruments.conf, so GEM cannot remove it.
+ *
  * Text is Titillium Web (vdash_font.h, made by tools/gen_vdash_font.py).
  *
  * License: GPL-3.0-or-later.
@@ -45,6 +49,9 @@
 #include "cluster_view.h"
 #include "vdash_font.h"
 #include "logo_art.h"
+#include "splash_anim.h"
+#include "credits_art.h"
+#include "vdash_version.h"
 
 #ifndef COCKPIT_UI_NO_GL
 #include <GLES2/gl2.h>
@@ -63,7 +70,7 @@
 enum { VDASH_MAX_PAGES = 24, VDASH_MAX_KEYS = 40, VDASH_LABEL = 20, VDASH_KEY = 24, VDASH_UNIT = 8,
        VDASH_MAX_BLENDS = 8 };
 
-enum { VDASH_PLAIN = 0, VDASH_FUEL, VDASH_TEMP, VDASH_BATTERY, VDASH_MIX, VDASH_OVERVIEW };
+enum { VDASH_PLAIN = 0, VDASH_FUEL, VDASH_TEMP, VDASH_BATTERY, VDASH_MIX, VDASH_OVERVIEW, VDASH_CREDITS };
 
 struct VdashPage {
     char label[VDASH_LABEL];
@@ -310,6 +317,13 @@ static inline void vdash_load_pages(VdashState* s, const char* path) {
     /* Never an empty roller: with every page hidden, show them all. */
     if (vdash_visible_count(s) == 0)
         for (int i = 0; i < s->page_count; i++) s->pages[i].hidden = 0;
+    /* The credits page, always last. */
+    if (s->page_count >= VDASH_MAX_PAGES) s->page_count = VDASH_MAX_PAGES - 1;
+    VdashPage* cr = &s->pages[s->page_count++];
+    memset(cr, 0, sizeof(*cr));
+    snprintf(cr->label, sizeof(cr->label), "CREDITS");
+    snprintf(cr->key, sizeof(cr->key), "-");
+    cr->style = VDASH_CREDITS;
 }
 
 /*
@@ -1004,19 +1018,205 @@ static inline void vdash_render_overview(const VdashState* s, int idx, uint8_t* 
     }
 }
 
+/*
+ * The start-up splash: the first time the menu opens after a reboot it plays
+ * the VAG Auto Tech and Glen on Cars splash (splash_anim.h, the same as the
+ * CarPlay player's), then fades into the page. The marker in /tmp goes with
+ * the reboot; ui_splash=off in fueloverlay.conf turns it off.
+ */
+#define VDASH_SPLASH_MARKER "/tmp/clustermap-ui-splash-shown"
+#define VDASH_SPLASH_CONF "/mnt/persist/fueloverlay.conf"
+
+/* 1 when ui_splash= in the settings file says off. */
+static inline int vdash_splash_off(const char* conf) {
+    FILE* f = fopen(conf, "r");
+    if (!f) return 0;
+    char line[128];
+    int off = 0;
+    while (fgets(line, sizeof(line), f)) {
+        if (strncmp(line, "ui_splash=", 10) == 0) off = strncmp(line + 10, "off", 3) == 0 || line[10] == '0';
+    }
+    fclose(f);
+    return off;
+}
+
+/* 1 while the splash still shows at el microseconds. */
+static inline int vdash_splash_running(uint64_t el) { return el < SPLASH_ANIM_TOTAL_US; }
+
+/* Lays one splash piece over rgba, scaled with bilinear sampling, with its light band. */
+static inline void vdash_splash_piece(uint8_t* rgba, int bw, int bh, const SplashPiece* p) {
+    if (p->alpha <= 0.0f || p->w < 1.0f || p->h < 1.0f) return;
+    int x0 = (int)floorf(p->x), y0 = (int)floorf(p->y);
+    int x1 = (int)ceilf(p->x + p->w), y1 = (int)ceilf(p->y + p->h);
+    for (int y = y0 < 0 ? 0 : y0; y < y1 && y < bh; y++) {
+        float v = ((float)y + 0.5f - p->y) / p->h;
+        if (v < 0.0f || v >= 1.0f) continue;
+        float sy = v * p->ah - 0.5f;
+        int iy = (int)floorf(sy);
+        float fy = sy - iy;
+        for (int x = x0 < 0 ? 0 : x0; x < x1 && x < bw; x++) {
+            float u = ((float)x + 0.5f - p->x) / p->w;
+            if (u < 0.0f || u >= 1.0f) continue;
+            float sx = u * p->aw - 0.5f;
+            int ix = (int)floorf(sx);
+            float fx = sx - ix;
+            float acc[4] = { 0, 0, 0, 0 };
+            for (int j = 0; j < 2; j++)
+                for (int i = 0; i < 2; i++) {
+                    int cx = cluster_clamp(ix + i, 0, p->aw - 1), cyy = cluster_clamp(iy + j, 0, p->ah - 1);
+                    float wgt = (i ? fx : 1.0f - fx) * (j ? fy : 1.0f - fy);
+                    const unsigned char* s = p->art + (cyy * p->aw + cx) * 4;
+                    float a = s[3] / 255.0f * wgt;
+                    acc[0] += s[0] * a; acc[1] += s[1] * a; acc[2] += s[2] * a; acc[3] += a;
+                }
+            if (acc[3] <= 0.0f) continue;
+            float a = acc[3] * p->alpha;
+            float sh = splash_shine_at(u, v, p->shine, p->aw, p->ah);
+            uint8_t* d = rgba + (y * bw + x) * 4;
+            for (int c = 0; c < 3; c++) {
+                float col = acc[c] / acc[3];
+                col += (255.0f - col) * sh;
+                d[c] = (uint8_t)(d[c] * (1.0f - a) + col * a + 0.5f);
+            }
+        }
+    }
+}
+
+/* Lays the splash at el microseconds over the rendered page. */
+static inline void vdash_splash(uint8_t* rgba, int bw, int bh, uint64_t el) {
+    if (!vdash_splash_running(el)) return;
+    SplashFrame f;
+    splash_frame(el, bw, bh, &f);
+    for (int i = 0; i < bw * bh; i++) {
+        uint8_t* d = rgba + i * 4;
+        for (int c = 0; c < 3; c++) d[c] = (uint8_t)(d[c] * (1.0f - f.cover));
+    }
+    for (int i = 0; i < SPLASH_PIECES; i++) vdash_splash_piece(rgba, bw, bh, &f.piece[i]);
+    if (f.line_alpha > 0.0f) {
+        VdashRgb c = { kSplashLineRgb[0], kSplashLineRgb[1], kSplashLineRgb[2] };
+        for (int y = (int)f.line_y; y < (int)(f.line_y + f.line_h); y++)
+            for (int x = (int)f.line_x; x < (int)(f.line_x + f.line_w); x++)
+                vdash_px(rgba, bw, bh, x, y, c, (int)(255.0f * f.line_alpha));
+    }
+}
+
+/*
+ * The credits page. Laid out like the approved mockup (credits-page-mockup.png
+ * on tank): the title on the label line, the disclaimer under it, then at the
+ * bottom the support line and the version over a thin rule, and the two logos
+ * with their websites under them. The small views keep the same edges as the
+ * other pages (the cockpit's rounded corner).
+ */
+static const VdashRgb kVdashSoft = { 120, 125, 135 };   /* small print */
+
+static inline const char* const* vdash_credits_text(void) {
+    static const char* const kText[] = {
+        "A PRODUCT OF VAG AUTO TECH & GLEN ON CARS",
+        "DISCLAIMER",
+        "You install and use this software at your own risk. VAG Auto Tech & Glen On Cars accept no liability for "
+        "any damage, loss of function or loss of warranty. Not made or approved by Volkswagen AG.",
+        "For support, DM GlenOnCars on Facebook",
+        "https://vagautotech.co.za",
+        "https://glenoncars.com",
+    };
+    return kText;
+}
+
+/* Draws text word-wrapped to width from cap-top y, line step apart; returns the y after the last line. */
+static inline int vdash_wrap(uint8_t* rgba, int bw, int bh, const VdashFont* f, int x, int y, int width, int step,
+                             const char* text, VdashRgb c) {
+    char line[160] = "";
+    const char* p = text;
+    while (*p) {
+        while (*p == ' ') p++;
+        const char* e = p;
+        while (*e && *e != ' ') e++;
+        char word[64];
+        size_t n = (size_t)(e - p) < sizeof(word) - 1 ? (size_t)(e - p) : sizeof(word) - 1;
+        memcpy(word, p, n);
+        word[n] = '\0';
+        char next[160];
+        snprintf(next, sizeof(next), "%s%s%s", line, line[0] ? " " : "", word);
+        if (line[0] && vdash_text_w(f, next, 0) > width) {
+            vdash_text(rgba, bw, bh, f, x, y, line, c, 0);
+            y += step;
+            snprintf(line, sizeof(line), "%s", word);
+        } else {
+            snprintf(line, sizeof(line), "%s", next);
+        }
+        p = e;
+    }
+    if (line[0]) {
+        vdash_text(rgba, bw, bh, f, x, y, line, c, 0);
+        y += step;
+    }
+    return y;
+}
+
+/* Lays a straight-alpha RGBA picture at x, y. */
+static inline void vdash_art(uint8_t* rgba, int bw, int bh, const unsigned char* art, int aw, int ah, int x0,
+                             int y0) {
+    for (int y = 0; y < ah; y++)
+        for (int x = 0; x < aw; x++) {
+            const unsigned char* p = art + (y * aw + x) * 4;
+            VdashRgb c = { p[0], p[1], p[2] };
+            vdash_px(rgba, bw, bh, x0 + x, y0 + y, c, p[3]);
+        }
+}
+
+static inline void vdash_render_credits(const VdashState* s, int idx, uint8_t* rgba, int bw, int bh) {
+    const char* const* t = vdash_credits_text();
+    int small = bw < VDASH_SMALL_W;
+    VdashGlass L = vdash_layout(bw, bh, VDASH_PLAIN, "", "", 0, vdash_visible_count(s));
+    int x = L.text_x, inner = L.right - L.text_x;
+    /* The title: the largest of 14, 13 and 12 px that fits on one line. */
+    static const VdashFont* const kTitle[3] = { &kVdashCR14, &kVdashCR13, &kVdashCR12 };
+    const VdashFont* tf = kTitle[2];
+    for (int i = 0; i < 3; i++)
+        if (vdash_text_w(kTitle[i], t[0], 2) <= inner) { tf = kTitle[i]; break; }
+    vdash_text(rgba, bw, bh, tf, x, L.label_y, t[0], kVdashGrey, 2);
+    int y = vdash_sy(104, bh) + L.top;
+    vdash_text(rgba, bw, bh, &kVdashCR11, x, y, t[1], kVdashSoft, 2);
+    const VdashFont* df = small ? &kVdashCR11 : &kVdashCR12;
+    vdash_wrap(rgba, bw, bh, df, x, y + 18, inner, df->px + 3, t[2], kVdashWhite);
+    /* From the bottom up: websites, logos, rule, support and version. */
+    const VdashFont* uf = small ? &kVdashCR12 : &kVdashCR13;
+    const unsigned char* va = small ? kCREDITS_VAG_SMALL : kCREDITS_VAG_LARGE;
+    const unsigned char* ga = small ? kCREDITS_GOC_SMALL : kCREDITS_GOC_LARGE;
+    int vw = small ? CREDITS_VAG_SMALL_W : CREDITS_VAG_LARGE_W, vh = small ? CREDITS_VAG_SMALL_H : CREDITS_VAG_LARGE_H;
+    int gw = small ? CREDITS_GOC_SMALL_W : CREDITS_GOC_LARGE_W, gh = small ? CREDITS_GOC_SMALL_H : CREDITS_GOC_LARGE_H;
+    int url_y = bh - 18 - uf->cap;
+    int logo_y = url_y - 9 - vh;
+    vdash_art(rgba, bw, bh, va, vw, vh, x, logo_y);
+    vdash_art(rgba, bw, bh, ga, gw, gh, L.right - gw, logo_y + (vh - gh) / 2);
+    int uw = vdash_text_w(uf, t[4], 0);
+    vdash_text(rgba, bw, bh, uf, cluster_clamp(x + (vw - uw) / 2, x, L.right - uw), url_y, t[4], kVdashText, 0);
+    uw = vdash_text_w(uf, t[5], 0);
+    vdash_text(rgba, bw, bh, uf, cluster_clamp(L.right - gw + (gw - uw) / 2, x, L.right - uw), url_y, t[5],
+               kVdashText, 0);
+    int rule_y = logo_y - 10;
+    vdash_fill(rgba, bw, bh, x, rule_y, inner, 1, kVdashRule);
+    int small_y = rule_y - 7 - kVdashCR11.cap;
+    vdash_text(rgba, bw, bh, &kVdashCR11, x, small_y, t[3], kVdashSoft, 0);
+    vdash_text_at(rgba, bw, bh, &kVdashCR11, L.right, small_y, "V" VDASH_VERSION, kVdashSoft, 0, VDASH_ALIGN_RIGHT);
+    vdash_marks(s, &L, rgba, bw, bh, idx);
+}
+
 /* Renders the current page into rgba (bw x bh). */
 static inline void vdash_render(const VdashState* s, uint8_t* rgba, int bw, int bh) {
     vdash_background(rgba, bw, bh);
-    vdash_logo(rgba, bw, bh);
     if (vdash_visible_count(s) <= 0) return;
     int idx = vdash_page_index(s);
     const VdashPage* pg = &s->pages[idx];
+    /* The credits page has both logos in full; the faint corner icon would sit on its title. */
+    if (pg->style != VDASH_CREDITS) vdash_logo(rgba, bw, bh);
     switch (pg->style) {
     case VDASH_FUEL:
     case VDASH_TEMP:
     case VDASH_BATTERY: vdash_render_single(s, idx, rgba, bw, bh); return;
     case VDASH_MIX: vdash_render_mix(s, idx, rgba, bw, bh); return;
     case VDASH_OVERVIEW: vdash_render_overview(s, idx, rgba, bw, bh); return;
+    case VDASH_CREDITS: vdash_render_credits(s, idx, rgba, bw, bh); return;
     default: break;
     }
     char val[24];
@@ -1118,8 +1318,27 @@ static inline int vdash_draw(int win_w, int win_h, uint64_t now_us) {
         fprintf(stderr, "vehlog-dash: cockpit view %s (from %s), area %d,%d,%d,%d\n",
                 kViewName[g_cluster_view.view], CLUSTER_VIEW_PATH, r.left, r.top, r.right, r.bottom);
     }
+    /* The splash: decided once per start of this program, shown once per boot. */
+    static uint64_t splash_start_us = 0;
+    static int splash_state = -1; /* -1 undecided, 1 showing, 0 done or off */
+    if (splash_state < 0) {
+        struct stat st;
+        splash_state = stat(VDASH_SPLASH_MARKER, &st) != 0 && !vdash_splash_off(VDASH_SPLASH_CONF);
+        if (splash_state) {
+            FILE* m = fopen(VDASH_SPLASH_MARKER, "w");
+            if (m) fclose(m);
+            splash_start_us = now_us;
+            fprintf(stderr, "vehlog-dash: start-up splash, first menu after this boot\n");
+        }
+    }
+    uint64_t splash_el = now_us - splash_start_us;
+    int splash_on = splash_state && vdash_splash_running(splash_el);
+    if (splash_state && !splash_on) {
+        splash_state = 0;
+        last_page = -1; /* draw the page without it */
+    }
     int page = vdash_page_index(&g_vdash);
-    if (page == last_page && g_vdash.counter == last_ctr && g_cluster_view.view == last_view &&
+    if (!splash_on && page == last_page && g_vdash.counter == last_ctr && g_cluster_view.view == last_view &&
         now_us - last_draw_us < 500000ULL) {
         return 0;
     }
@@ -1137,6 +1356,7 @@ static inline int vdash_draw(int win_w, int win_h, uint64_t now_us) {
     int bh = cluster_clamp(vis.bottom - vis.top, 1, 480);
     static uint8_t rgba[1440 * 480 * 4];
     vdash_render(&g_vdash, rgba, bw, bh);
+    if (splash_on) vdash_splash(rgba, bw, bh, splash_el);
     vdash_blit(win_w, win_h, vis.left, vis.top, bw, bh, rgba);
     return 1;
 }

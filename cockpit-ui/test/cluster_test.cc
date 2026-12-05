@@ -66,7 +66,7 @@ int main() {
     vdash_init(&s);
     vdash_load_pages(&s, "instruments.conf");
     /* overview, fuel %, fuel with the ethanol mix, gearbox oil, battery */
-    assert(s.page_count == 5 && s.reverse == 0);
+    assert(s.page_count == 6 && s.reverse == 0);  /* 5 from the file and the credits page */
     assert(strcmp(s.pages[0].label, "OVERVIEW") == 0 && strcmp(s.pages[0].key, "-") == 0);
     assert(strcmp(s.pages[1].label, "FUEL") == 0 && strcmp(s.pages[1].key, "f1") == 0);
     assert(s.pages[1].decimals == 0 && strcmp(s.pages[1].unit, "%") == 0);
@@ -78,11 +78,11 @@ int main() {
     VdashState r;
     vdash_init(&r);
     vdash_load_pages(&r, VDASH_PAGES_TEST);
-    assert(r.page_count == 2 && r.reverse == 1);
+    assert(r.page_count == 3 && r.reverse == 1);
     assert(strcmp(r.pages[1].label, "C") == 0 && strcmp(r.pages[1].key, "k4") == 0);
     vdash_init(&r);
     vdash_load_pages(&r, "/nonexistent/instruments.conf");
-    assert(r.page_count == 1 && strcmp(r.pages[0].key, "batt_v10") == 0);
+    assert(r.page_count == 2 && strcmp(r.pages[0].key, "batt_v10") == 0 && r.pages[1].style == VDASH_CREDITS);
 
     /* 5. Raw values as sent, divided by 10^decimals; "na", missing keys and unknown keys are "-". */
     long ctr = -1;
@@ -116,12 +116,12 @@ int main() {
     /* 7. The roller position picks the page, wrapping both ways; reverse=1 turns it round. */
     write_file(VDASH_PEEK_TEST, "12 0\n");
     vdash_poll_peek(&s, VDASH_PEEK_TEST); assert(vdash_page_index(&s) == 0);
-    write_file(VDASH_PEEK_TEST, "13 11\n");
+    write_file(VDASH_PEEK_TEST, "13 13\n");  /* 6 pages with the credits page */
     vdash_poll_peek(&s, VDASH_PEEK_TEST); assert(vdash_page_index(&s) == 1);
-    write_file(VDASH_PEEK_TEST, "14 -1\n");
-    vdash_poll_peek(&s, VDASH_PEEK_TEST); assert(vdash_page_index(&s) == 4);
+    write_file(VDASH_PEEK_TEST, "14 -1\n");  /* one back from the first: the credits page */
+    vdash_poll_peek(&s, VDASH_PEEK_TEST); assert(vdash_page_index(&s) == 5);
     write_file(VDASH_PEEK_TEST, "garbage\n");
-    vdash_poll_peek(&s, VDASH_PEEK_TEST); assert(vdash_page_index(&s) == 4);
+    vdash_poll_peek(&s, VDASH_PEEK_TEST); assert(vdash_page_index(&s) == 5);
     s.reverse = 1; assert(vdash_page_index(&s) == 1); s.reverse = 0;
 
     /* 8. Label, value, unit and page marks fit inside each visible part, for long values too. */
@@ -303,7 +303,7 @@ int main() {
         VdashState a;
         vdash_init(&a);
         vdash_load_pages(&a, VDASH_PAGES_TEST);
-        assert(a.page_count == 2 && vdash_visible_count(&a) == 2);
+        assert(a.page_count == 3 && vdash_visible_count(&a) == 3);
         /* A changed page file is noticed (at most once a second). */
         assert(vdash_pages_changed(VDASH_PAGES_TEST, 1000000ULL) == 0);
         write_file(VDASH_PAGES_TEST, "A|k1|0||\n");
@@ -327,9 +327,97 @@ int main() {
         }
     }
 
+    /* Start-up splash (splash_anim.h): the pieces come in, hold, then fade out. */
+    {
+        SplashFrame f;
+        splash_frame(0, 733, 308, &f);
+        assert(f.cover == 1.0f && f.piece[SPLASH_PIECE_VAG].alpha == 0.0f && f.line_alpha == 0.0f);
+        assert(f.piece[SPLASH_PIECE_VAG].x < 0.0f + 733 && f.piece[SPLASH_PIECE_UVAG].alpha == 0.0f);
+        splash_frame(1200000ULL, 733, 308, &f);  /* logos in, line up, the light on the VAG logo */
+        assert(f.piece[SPLASH_PIECE_VAG].alpha == 1.0f && f.piece[SPLASH_PIECE_GOC].alpha == 1.0f);
+        assert(f.line_alpha == 1.0f && f.piece[SPLASH_PIECE_VAG].shine > 0.0f);
+        assert(f.piece[SPLASH_PIECE_GOC].x > f.piece[SPLASH_PIECE_VAG].x + f.piece[SPLASH_PIECE_VAG].w);
+        assert(f.line_x > f.piece[SPLASH_PIECE_VAG].x + f.piece[SPLASH_PIECE_VAG].w &&
+               f.line_x < f.piece[SPLASH_PIECE_GOC].x);
+        splash_frame(2000000ULL, 733, 308, &f);  /* all in, no light */
+        for (int i = 0; i < SPLASH_PIECES; i++) assert(f.piece[i].alpha == 1.0f && f.piece[i].shine < 0.0f);
+        splash_frame(2800000ULL, 733, 308, &f);  /* half way out */
+        assert(f.cover > 0.3f && f.cover < 0.7f);
+        assert(!vdash_splash_running(SPLASH_ANIM_TOTAL_US) && vdash_splash_running(SPLASH_ANIM_TOTAL_US - 1));
+        /* Every view: everything inside the visible area. */
+        const int vv[3][2] = { { 733, 308 }, { 410, 308 }, { 480, 300 } };
+        for (int v = 0; v < 3; v++) {
+            splash_frame(2000000ULL, vv[v][0], vv[v][1], &f);
+            for (int i = 0; i < SPLASH_PIECES; i++) {
+                const SplashPiece* p = &f.piece[i];
+                assert(p->x >= 0.0f && p->y >= 0.0f && p->x + p->w <= vv[v][0] && p->y + p->h <= vv[v][1]);
+            }
+        }
+        assert(splash_shine_at(0.5f, 0.5f, -1.0f, 100, 50) == 0.0f);
+        assert(splash_shine_at(0.5f, 0.5f, 0.5f, 100, 50) > 0.5f);
+    }
+    {
+        static uint8_t a[733 * 308 * 4], b[733 * 308 * 4];
+        int vw[3][2] = { { 733, 308 }, { 410, 308 }, { 480, 300 } };
+        for (int v = 0; v < 3; v++) {
+            int w = vw[v][0], h = vw[v][1];
+            vdash_render(&s, a, w, h);
+            memcpy(b, a, (size_t)w * h * 4);
+            vdash_splash(b, w, h, SPLASH_ANIM_TOTAL_US);
+            assert(memcmp(a, b, (size_t)w * h * 4) == 0);
+            vdash_splash(b, w, h, 2000000ULL);
+            /* Full splash: black outside the pieces. */
+            assert(b[0] == 0 && b[1] == 0 && b[2] == 0);
+            /* Something of the logo is drawn in the middle band. */
+            int lit = 0;
+            for (int x = 0; x < w; x++) {
+                const uint8_t* p = b + ((h / 2 - 20) * w + x) * 4;
+                if (p[0] > 128 || p[1] > 128) lit++;
+            }
+            assert(lit > 20);
+        }
+        FILE* f = fopen("/tmp/cluster_test_splash.conf", "w");
+        assert(f != NULL);
+        fputs("mirror_layout=on\nui_splash=off\n", f);
+        fclose(f);
+        assert(vdash_splash_off("/tmp/cluster_test_splash.conf") == 1);
+        f = fopen("/tmp/cluster_test_splash.conf", "w");
+        fputs("ui_splash=on\n", f);
+        fclose(f);
+        assert(vdash_splash_off("/tmp/cluster_test_splash.conf") == 0);
+        assert(vdash_splash_off("/tmp/cluster_test_splash.missing") == 0);
+        unlink("/tmp/cluster_test_splash.conf");
+    }
+
     unlink(CLUSTER_VIEW_CONF_PATH);
     unlink(CLUSTER_VIEW_PATH);
     unlink(VDASH_TELEMETRY_PATH);
+    /* The credits page: last on the roller, both logos and the white disclaimer in every view. */
+    {
+        VdashState c;
+        vdash_init(&c);
+        vdash_load_pages(&c, "instruments.conf");
+        int last = c.page_count - 1;
+        assert(c.pages[last].style == VDASH_CREDITS && !c.pages[last].hidden);
+        c.peek_pos = vdash_visible_count(&c) - 1;
+        assert(vdash_page_index(&c) == last);
+        static uint8_t cimg[733 * 308 * 4];
+        const int views[3][2] = { { 733, 308 }, { 410, 308 }, { 480, 300 } };
+        for (int v = 0; v < 3; v++) {
+            int w = views[v][0], hh = views[v][1];
+            vdash_render(&c, cimg, w, hh);
+            int blue = 0, red = 0, white = 0;
+            for (int y = 0; y < hh; y++)
+                for (int x = 0; x < w; x++) {
+                    const uint8_t* p = cimg + (y * w + x) * 4;
+                    if (p[2] > 180 && p[0] < 90) blue += x < w / 2;       /* VAG Auto Tech, left */
+                    if (p[0] > 180 && p[1] < 90) red += x >= w / 2;       /* Glen on Cars, right */
+                    if (p[0] > 200 && p[1] > 200 && p[2] > 200 && y < hh / 2) white++;  /* disclaimer */
+                }
+            assert(blue > 200 && red > 200 && white > 40);
+        }
+        assert(strncmp(VDASH_VERSION, "2.", 2) == 0);
+    }
     printf("cluster_test: ALL TESTS PASSED\n");
     return 0;
 }

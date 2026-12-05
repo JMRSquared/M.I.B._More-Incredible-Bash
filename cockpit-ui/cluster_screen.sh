@@ -23,10 +23,13 @@
 # cable is unplugged (same dio_manager) gets the mirror again.
 # With the older mirror-only library the mirror itself uses port 19820.
 #
-# The screen is named in /tmp/clustermap_mode. VEHLOG.jar changes it when the
-# steering-wheel roller turns one tick up-down-up-down: native <-> carplay
-# (only while CarPlay is connected). When CarPlay connects, the screen switches to it; when it
-# disconnects, back to the car's map.
+# The screen is named in /tmp/clustermap_mode, which only this script writes.
+# VEHLOG.jar writes a new number to /tmp/clustermap_switch when the
+# steering-wheel BACK button is pressed three times quickly; this script then
+# switches native <-> carplay (only while CarPlay is connected). When CarPlay connects, the screen switches to it; when it
+# disconnects, back to the car's map. While CarPlay is connected the player
+# runs in both screens and shows itself only in carplay (--follow-mode); only
+# the instrument menu stops it, because both draw on the same cockpit layer.
 #
 # Started once per boot from lsd.sh (line marked #MIB_CLUSTER_SCREEN).
 # carplay_cluster.sh writes the CarPlay dio_manager pid to
@@ -44,6 +47,7 @@ MIRROR_GRACE=${CLUSTER_SCREEN_MIRROR_GRACE:-15}
 OWNER_FILE=/tmp/clustermap_carplay_owner
 MODE_FILE=/tmp/clustermap_mode
 UP_FILE=/tmp/clustermap_carplay_up
+SWITCH_FILE=/tmp/clustermap_switch
 CONF=/mnt/persist/fueloverlay.conf
 PIDFILE=/tmp/cluster_screen.pid
 PEEK_FILE=/tmp/clustermap_peek
@@ -72,7 +76,8 @@ conf_value() {
 START_MODE=native
 
 set_mode() {
-    echo "$1" > "$MODE_FILE.sh-tmp" && mv "$MODE_FILE.sh-tmp" "$MODE_FILE"
+    # Written in place: /tmp is shared memory on the unit.
+    echo "$1" > "$MODE_FILE"
     log "screen -> $1 ($2)"
 }
 
@@ -192,7 +197,7 @@ ensure_carplay() {
         sleep 2
     fi
     echo "==== stream-player for CarPlay ($CP_SOURCE) ====" >> "$PLAYER_LOG"
-    "$PLAYER" --no-ack "$CP_SOURCE" >> "$PLAYER_LOG" 2>&1 &
+    "$PLAYER" --no-ack --follow-mode "$CP_SOURCE" >> "$PLAYER_LOG" 2>&1 &
     CP_PID=$!
     CP_PID_SOURCE=$CP_SOURCE
     CP_START=`now_s`
@@ -214,6 +219,7 @@ case "`cat "$MODE_FILE" 2>/dev/null`" in native|carplay) ;; *) set_mode "$START_
 # What the file says at start was written before this boot or HMI start:
 # the menu opens only on a change.
 PEEK_SEEN=`cat "$PEEK_FILE" 2>/dev/null`
+SWITCH_SEEN=`cat "$SWITCH_FILE" 2>/dev/null`
 PEEK_UNTIL=0
 MENU_OPEN=0
 if [ -x "$DASH" ]; then
@@ -242,6 +248,19 @@ while :; do
             WAS_UP=0
             CP_FAILS=0
             [ "`read_mode`" = carplay ] && set_mode native "CarPlay disconnected"
+        fi
+    fi
+
+    # BACK pressed three times: switch between the car's map and CarPlay.
+    SW=`cat "$SWITCH_FILE" 2>/dev/null`
+    if [ -n "$SW" ] && [ "$SW" != "$SWITCH_SEEN" ]; then
+        SWITCH_SEEN=$SW
+        if [ $WAS_UP -eq 0 ]; then
+            log "BACK pressed 3 times: the car's map stays (CarPlay not connected)"
+        elif [ "`read_mode`" = carplay ]; then
+            set_mode native "BACK pressed 3 times"
+        else
+            set_mode carplay "BACK pressed 3 times"
         fi
     fi
 
@@ -281,7 +300,11 @@ while :; do
             ;;
         native)
             stop_dash
-            stop_carplay
+            # While CarPlay is connected the player keeps running behind the
+            # car's map (--follow-mode reads MODE_FILE), so BACK brings it
+            # back at once. A new player waits for the phone's next keyframe,
+            # which can take half a minute or more.
+            if [ -n "$CP_SOURCE" ]; then ensure_carplay; else stop_carplay; fi
             ;;
     esac
     sleep 1

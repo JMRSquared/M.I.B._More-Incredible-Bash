@@ -32,10 +32,9 @@ import org.osgi.framework.ServiceReference;
  * quick presses of the steering-wheel OK button open the menu on the page
  * last seen (TelemetryExtra calls open()). While it is open each roller step
  * moves one page in its direction; while it is shut the roller zooms the map
- * as the car normally does, and single ticks up-down-up-down (RollerWiggle)
- * switch the cockpit between the car's map and CarPlay. The menu stays open until a short press of OK
- * (TelemetryExtra calls close()): a timer closed it while the driver was
- * still reading.
+ * as the car normally does (or CarPlay's cockpit map, CarPlayZoom). The menu
+ * stays open until a short press of OK or BACK (TelemetryExtra calls
+ * close()): a timer closed it while the driver was still reading.
  *
  * Every other call the cockpit makes on the navigation listener is logged
  * (each distinct call once, at most LOG_CALLS lines). A VIEW press arrives as
@@ -69,7 +68,8 @@ final class ScrollPeek implements InvocationHandler {
     private static boolean menuOpen;
     private static int closes;
     private static int opens;
-    private static final RollerWiggle wiggle = new RollerWiggle();
+    private static int shutRolls;
+    private static int shutLogged;
     private static final java.util.Hashtable callsSeen = new java.util.Hashtable();
     private static int callsLogged;
     private static int calls;
@@ -264,8 +264,9 @@ final class ScrollPeek implements InvocationHandler {
     }
 
     /**
-     * Records one roller event; true when the instrument menu takes it (the
-     * map must not zoom). With the menu shut the step goes to the map.
+     * Records one roller event; true when the instrument menu or CarPlay's
+     * cockpit map takes it (the car's map must not zoom). Otherwise the step
+     * goes to the car's map.
      */
     static synchronized boolean rolled(int n, long now, boolean menuOk) {
         if (!menuOk) {
@@ -275,13 +276,17 @@ final class ScrollPeek implements InvocationHandler {
             }
         }
         if (!menuOk || !menuOpen) {
-            // Up-down-up-down switches the cockpit between the car's map and CarPlay.
-            if (wiggle.roll(n, now)) {
-                TelemetryExtra.cycleScreen("roller up-down-up-down");
+            // On CarPlay's cockpit map the step zooms CarPlay, not the car's
+            // map behind it.
+            boolean toCarPlay = CarPlayZoom.forward(n, now);
+            shutRolls++;
+            if (n != 0 && shutLogged < 400) {
+                shutLogged++;
+                VehLog.line("roller (menu shut): " + (n > 0 ? "+" : "") + n + " at " + (now % 100000L)
+                        + (toCarPlay ? " to CarPlay" : " to the car's map: " + CarPlayZoom.why));
             }
-            return false;
+            return toCarPlay;
         }
-        wiggle.reset();
         // Steps in SETTLE_MS after OK opened the menu are roller jitter from
         // the presses; after that each step moves one page.
         if (now - openedMs >= SETTLE_MS && n != 0) {
@@ -347,7 +352,7 @@ final class ScrollPeek implements InvocationHandler {
 
     static String stats() {
         return "peek: " + state + " wraps=" + wraps + " rollerEvents=" + steps + " lastSteps=" + lastSteps
-                + " page=" + position + " open=" + menuOpen + " openedByOk=" + opens + " closedByOk=" + closes + " answeredWithoutZoom="
+                + " shutRollerEvents=" + shutRolls + " page=" + position + " open=" + menuOpen + " openedByOk=" + opens + " closedByOk=" + closes + " answeredWithoutZoom="
                 + swallowed + " navCalls=" + calls + " navCallsLogged=" + callsLogged;
     }
 }

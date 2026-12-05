@@ -6,14 +6,15 @@ cars with a Harman MIB2 High head unit (MHI2, MHI2Q) or an MIB1 High unit
 
 - **CarPlay cockpit.** With the iPhone on a cable the virtual cockpit shows
   CarPlay's own cockpit map, which follows the route. Through a wireless
-  CarPlay dongle it shows the same picture as the centre screen. Turning the
-  steering-wheel roller one tick up, down, up and down switches the cockpit
-  between CarPlay and the car's map.
+  CarPlay dongle it shows the same picture as the centre screen. The roller
+  zooms CarPlay's cockpit map. Pressing the steering-wheel BACK button three
+  times quickly switches the cockpit between CarPlay and the car's map.
 - **Custom virtual cockpit UI.** Press the steering-wheel OK button three
   times quickly in the cockpit's map view to open a menu with five pages: an overview, fuel in %, fuel in
   litres with the ethanol mix, gearbox oil temperature and battery voltage.
-  Press OK to close it. You can add or remove each page on its own in GEM,
-  without a reboot.
+  A credits page with the disclaimer, support, version and websites is
+  always last. Press OK or BACK to close it. You can add or remove each of
+  the five pages on its own in GEM, without a reboot.
 
 Everything installs from an SD card through the head unit's green engineering
 menu (GEM). No extra hardware is needed.

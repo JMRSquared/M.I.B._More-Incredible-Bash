@@ -52,6 +52,17 @@ int main(int argc, char** argv) {
             }
         }
     }
+    /* The start-up splash over the first page, every 100 ms (the cockpit UI's frame rate). */
+    for (int v = 0; v < 3; v++) {
+        for (int ms = 0; ms <= 3000; ms += 100) {
+            s.peek_pos = 0;
+            vdash_render(&s, img, views[v].w, views[v].h);
+            vdash_splash(img, views[v].w, views[v].h, (uint64_t)ms * 1000ULL);
+            char path[512];
+            snprintf(path, sizeof(path), "%s/0-SPLASH-%s-%04d.ppm", argv[2], views[v].name, ms);
+            write_ppm(path, img, views[v].w, views[v].h);
+        }
+    }
     printf("vdash_preview: %d pages on the roller x 3 views x 4 data sets in %s\n", vdash_visible_count(&s), argv[2]);
     return 0;
 }

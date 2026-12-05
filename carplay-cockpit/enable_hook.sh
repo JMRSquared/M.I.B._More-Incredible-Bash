@@ -1297,6 +1297,13 @@ if [ "$CARPLAY_OK" -eq 1 ]; then
         CP_INJECTION="$CP_INJECTION\"ALTSCREEN111_ZOOM_FACTOR=$CP_ZOOM\", "
         CP_ADDED=`expr $CP_ADDED + 1`
     fi
+    # CLUSTERMAP_CARPLAY_BOOT_RECONNECT=0: an iPhone plugged in during
+    # start-up keeps the mirror until it is plugged in again.
+    if [ "$CARPLAY_HYBRID" -eq 1 ] && [ "`sed -n 's/^CLUSTERMAP_CARPLAY_BOOT_RECONNECT=\([01]\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`" = 0 ]; then
+        CP_INJECTION="$CP_INJECTION\"ALTSCREEN111_BOOT_RECONNECT=0\", "
+        CP_ADDED=`expr $CP_ADDED + 1`
+        echo "CarPlay: no reconnect after start-up (CLUSTERMAP_CARPLAY_BOOT_RECONNECT=0)"
+    fi
     CP_EXISTING=`awk '
     BEGIN { in_children=0; in_cp=0; in_envs=0; line="" }
     {
