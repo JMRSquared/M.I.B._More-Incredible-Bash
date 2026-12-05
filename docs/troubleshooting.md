@@ -6,17 +6,23 @@
 |---|---|
 | GEM has no **VAG_AutoTech_x_GOC** entry | Run the [first-time setup](install.md#first-time-setup). A firmware update removes the menu link |
 | The cockpit shows the car's own map | Check the cockpit is in map view. Unplug the phone, wait ten seconds and plug it in again |
-| CarPlay works on the centre screen through a dongle, but the cockpit keeps the car's map | Use **CarPlay_cockpit** > **3** or **4** so the cockpit mirrors the CarPlay screen, or try a cable |
-| A dongle connects, then drops every few seconds | Try **CarPlay_cockpit** > **4. dongle only**. In the dongle's own app turn automatic standby off and update its firmware |
+| CarPlay works on the centre screen through a dongle, but the cockpit keeps the car's map | Run **CarPlay_cockpit** > **2. Install or update, cable and dongle** and reboot |
+| A dongle connects, then drops every few seconds | In the dongle's own app turn automatic standby off and update its firmware |
+| The cable connects and drops at once, or the cockpit shows the centre-screen picture with a cable | The phone was plugged in while the unit was starting. Unplug it and plug it in again once the centre screen is up |
+| CarPlay leaves the cockpit and the car's map comes back | Turning the roller up-down-up-down switches the cockpit between the car's map and CarPlay. Do it again to get CarPlay back |
 | The map goes blank when a route starts, or the cockpit says "navigation on mobile device is active" | NavActiveIgnore is not loaded. Set `CLUSTERMAP_ADD_NAVIGNORE=1` in `carplay-cockpit/gal_dualscreen.conf` and install again |
-| Black cockpit with the hardware decoder on | **CarPlay_options** > **6. Hardware decoder off** |
+| Black cockpit with the hardware decoder on | **CarPlay_options** > **4. Hardware decoder off** |
 | The menu does not open | Press OK three times within 1.5 seconds while the cockpit shows the map. If it still does not open, run **Virtual_cockpit_UI** > **1. Status**. It shows whether the UI is installed and the live values it reads |
-| The menu is cut off by a dial | Pick your cockpit view in **Virtual_cockpit_UI**, or hold OK while the menu shows to move it |
+| The menu is cut off by a dial | Hold OK while the menu shows to move it to the next cockpit view |
 | The centre screen stays black after a reboot | See [Safety and recovery](#safety-and-recovery) |
+
+## Support
+
+DM GlenOnCars on Facebook, with the logs described below.
 
 ## Logs
 
-Run **CarPlay_cockpit** > **6. Save logs to the SD card** before rebooting.
+Run **CarPlay_cockpit** > **4. Save logs to the SD card** before rebooting.
 The logs land in `carplay-cockpit/run_logs/<number>/` on the card. They can
 contain phone names and Bluetooth addresses, so check them before sharing.
 

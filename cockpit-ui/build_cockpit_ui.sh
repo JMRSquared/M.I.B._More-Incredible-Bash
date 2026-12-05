@@ -23,8 +23,10 @@ case "$cmd" in
     (cd "$HERE" && "$WORK/cluster_test")
     if command -v javac >/dev/null 2>&1; then
       rm -rf "$WORK/oktest" && mkdir -p "$WORK/oktest"
-      javac -d "$WORK/oktest" "$HERE/vehlog/OkTriple.java" "$HERE/test/OkTripleTest.java"
+      javac -d "$WORK/oktest" "$HERE/vehlog/OkTriple.java" "$HERE/test/OkTripleTest.java" \
+        "$HERE/vehlog/RollerWiggle.java" "$HERE/test/RollerWiggleTest.java"
       java -cp "$WORK/oktest" local.vehlog.OkTripleTest
+      java -cp "$WORK/oktest" local.vehlog.RollerWiggleTest
     else
       echo "OkTripleTest skipped: no javac"
     fi
@@ -49,8 +51,12 @@ case "$cmd" in
     # Always start from upstream's file so an older patch never stays applied.
     git -C "$MCM" checkout -q player/opengl_gpu.cc
     cp "$HERE/src/cluster_view.h" "$HERE/src/carplay_fit.h" "$HERE/src/vehlog_dash.h" "$HERE/src/vdash_font.h" \
-      "$HERE/src/splash_art.h" "$MCM/player/"
+      "$HERE/src/splash_art.h" "$HERE/src/logo_art.h" "$MCM/player/"
     git -C "$MCM" apply "$HERE/mcm-v1.2.15-opengl_gpu.patch"
+    # The splash holds 3.5 s (upstream 2.5 s) so the website under the logo can be read.
+    git -C "$MCM" checkout -q player/splash.h
+    sed -i 's/^#define SPLASH_HOLD_US 2500000ULL$/#define SPLASH_HOLD_US 3500000ULL/' "$MCM/player/splash.h"
+    grep -q '^#define SPLASH_HOLD_US 3500000ULL$' "$MCM/player/splash.h" || { echo "splash.h: hold time not found" >&2; exit 1; }
     # stream-player: the CarPlay picture only (upstream's build, NEON audit included).
     (cd "$MCM" && ./build_local.sh player)
     cp "$MCM/build/stream-player" "$OUT/stream-player"
@@ -80,6 +86,10 @@ case "$cmd" in
     MCM="$WORK/mib-cluster-map"
     CP="$HERE/../carplay-cockpit/carplay"
     cp "$CP/carplay_mirror.c" "$MCM/carplay/carplay_mirror.c"
+    # The cockpit map only for an iPhone on the cable after start-up; every
+    # other session stock (see the patch).
+    git -C "$MCM" checkout -q thirdparty/mhi2_altscreen_carplay/libaltscreen111_gen2.c
+    git -C "$MCM" apply "$CP/altscreen-one-install.patch"
     docker run --rm --platform=linux/amd64 -v "$MCM":/work -w /work qnx65-armv7-toolchain:8.5 bash -c '
       export PATH=/opt/qnx650/host/linux/x86/usr/bin:$PATH QNX_HOST=/opt/qnx650/host/linux/x86 QNX_TARGET=/opt/qnx650/target/qnx6
       P=arm-unknown-nto-qnx6.5.0eabi; set -e
@@ -114,6 +124,7 @@ case "$cmd" in
     cp "$HERE/vehlog/TelemetryExtra.java" "$VL/src/local/vehlog/TelemetryExtra.java"
     cp "$HERE/vehlog/ScrollPeek.java" "$VL/src/local/vehlog/ScrollPeek.java"
     cp "$HERE/vehlog/OkTriple.java" "$VL/src/local/vehlog/OkTriple.java"
+    cp "$HERE/vehlog/RollerWiggle.java" "$VL/src/local/vehlog/RollerWiggle.java"
     cp "$HERE/vehlog/Catalog.java" "$VL/src/local/vehlog/Catalog.java"
     cp "$HERE/vehlog/Trace.java" "$VL/src/local/vehlog/Trace.java"
     cp "$HERE/vehlog/ExlapProbe.java" "$VL/src/local/vehlog/ExlapProbe.java"

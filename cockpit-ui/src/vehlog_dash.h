@@ -44,6 +44,7 @@
 #include <sys/stat.h>
 #include "cluster_view.h"
 #include "vdash_font.h"
+#include "logo_art.h"
 
 #ifndef COCKPIT_UI_NO_GL
 #include <GLES2/gl2.h>
@@ -644,6 +645,33 @@ static inline void vdash_background(uint8_t* rgba, int bw, int bh) {
     }
 }
 
+/*
+ * The Glen on Cars icon, faint in the top-right corner behind the page.
+ * kLogoArt holds the colour premultiplied by coverage, so a pixel adds
+ * colour * opacity and keeps (1 - coverage * opacity) of the background.
+ */
+enum { VDASH_LOGO_OPACITY = 26 };   /* of 255: about 10 % */
+
+static inline void vdash_logo(uint8_t* rgba, int bw, int bh) {
+    int small = bw < VDASH_SMALL_W;
+    int x0 = bw - (small ? 42 : 30) - LOGO_W;
+    int y0 = small ? 26 : 14;
+    for (int y = 0; y < LOGO_H; y++) {
+        int dy = y0 + y;
+        if (dy < 0 || dy >= bh) continue;
+        for (int x = 0; x < LOGO_W; x++) {
+            int dx = x0 + x;
+            if (dx < 0 || dx >= bw) continue;
+            const unsigned char* l = kLogoArt + (y * LOGO_W + x) * 4;
+            if (!l[3]) continue;
+            uint8_t* d = rgba + (dy * bw + dx) * 4;
+            int keep = 255 * 255 - l[3] * VDASH_LOGO_OPACITY;
+            for (int c = 0; c < 3; c++)
+                d[c] = (uint8_t)((d[c] * keep + l[c] * VDASH_LOGO_OPACITY * 255) / (255 * 255));
+        }
+    }
+}
+
 /* The bar's shape: how far its bottom line rises above the base at x (a hump at each of the 8 block ends). */
 struct VdashBarShape { int bar_h, hump_h, hump_w; };
 
@@ -979,6 +1007,7 @@ static inline void vdash_render_overview(const VdashState* s, int idx, uint8_t* 
 /* Renders the current page into rgba (bw x bh). */
 static inline void vdash_render(const VdashState* s, uint8_t* rgba, int bw, int bh) {
     vdash_background(rgba, bw, bh);
+    vdash_logo(rgba, bw, bh);
     if (vdash_visible_count(s) <= 0) return;
     int idx = vdash_page_index(s);
     const VdashPage* pg = &s->pages[idx];

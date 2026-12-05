@@ -41,25 +41,31 @@ on developer mode. You need it once and again after every firmware update.
 
 What the setup did is in `logs/setup.log` on the card.
 
-If GEM already shows **VAG_AutoTech_x_GOC** you can skip this. After a
-firmware update you can also run **Set up this menu again** from the menu,
-as long as GEM itself still opens.
+If GEM already shows **VAG_AutoTech_x_GOC** you can skip this. Run it again
+after a firmware update.
 
 ## Installing
 
-Open GEM, go to **VAG_AutoTech_x_GOC** and pick what you want:
+Open GEM and go to **VAG_AutoTech_x_GOC**. The first screen is a disclaimer:
+you install and use this software at your own risk, and VAG AutoTech and Glen
+on Cars are not liable for any damage it causes. Press **Accept** to agree
+and open the menu, then pick what you want:
 
 | You want | Menu entry |
 |---|---|
-| CarPlay in the cockpit and the custom virtual cockpit UI | **CarPlay_cockpit** > **3. CarPlay: wired map, dongle mirror** |
-| CarPlay in the cockpit through a dongle only, with stock CarPlay on the centre screen | **CarPlay_cockpit** > **4. CarPlay: dongle only** |
+| CarPlay in the cockpit (cable and wireless dongle) and the custom virtual cockpit UI | **CarPlay_cockpit** > **2. Install or update, cable and dongle** |
 | Only the custom virtual cockpit UI | **Virtual_cockpit_UI** > **2. Install or update** |
 
 Then reboot from the menu. iPhone: once after installing, tap **Forget This
 Car** in the phone's CarPlay settings and connect it again.
 
-With the iPhone on a cable the cockpit gets the real CarPlay map. Through a
-wireless CarPlay dongle the cockpit mirrors the CarPlay screen.
+With the iPhone on a cable the cockpit shows CarPlay's own cockpit map. Plug
+the cable in after the unit has started: a phone that connects during the
+first minute gets the centre-screen picture until it is plugged in again.
+Through a wireless CarPlay dongle the cockpit shows the same picture as the
+centre screen. Nothing needs changing between the two. To switch the cockpit
+between the car's map and CarPlay, turn the steering-wheel roller one tick
+up, one down, one up and one down within a few seconds.
 
 ## Updating
 
@@ -71,7 +77,7 @@ entry again, then reboot. Settings you changed in
 
 - **CarPlay_cockpit** > **5. Turn CarPlay in the cockpit off** removes the
   CarPlay part and keeps the rest.
-- **CarPlay_cockpit** > **7. Uninstall and restore the original files**
+- **CarPlay_cockpit** > **5. Uninstall and restore the original files**
   removes the CarPlay cockpit completely.
 - **Virtual_cockpit_UI** > **3. Uninstall** removes the custom virtual cockpit
   UI.

@@ -4,9 +4,11 @@ VAG AutoTech x GOC adds two things to the virtual cockpit of Volkswagen group
 cars with a Harman MIB2 High head unit (MHI2, MHI2Q) or an MIB1 High unit
 (MHIG):
 
-- **CarPlay cockpit.** The CarPlay map shows in the virtual cockpit. An iPhone
-  on a cable sends the real cockpit map. Through a wireless CarPlay dongle the
-  cockpit mirrors the CarPlay screen.
+- **CarPlay cockpit.** With the iPhone on a cable the virtual cockpit shows
+  CarPlay's own cockpit map, which follows the route. Through a wireless
+  CarPlay dongle it shows the same picture as the centre screen. Turning the
+  steering-wheel roller one tick up, down, up and down switches the cockpit
+  between CarPlay and the car's map.
 - **Custom virtual cockpit UI.** Press the steering-wheel OK button three
   times quickly in the cockpit's map view to open a menu with five pages: an overview, fuel in %, fuel in
   litres with the ethanol mix, gearbox oil temperature and battery voltage.
@@ -29,11 +31,19 @@ menu (GEM). No extra hardware is needed.
    it in SD slot 1.
 2. First time only: run the card as a software update so the GEM menu gets
    linked. See [Install](docs/install.md#first-time-setup).
-3. Open GEM and go to **VAG_AutoTech_x_GOC**.
-4. Pick **CarPlay_cockpit** > **3. CarPlay: wired map, dongle mirror**. This
-   installs the CarPlay cockpit and the custom virtual cockpit UI together.
+3. Open GEM, go to **VAG_AutoTech_x_GOC**, read the disclaimer and press
+   **Accept**.
+4. Pick **CarPlay_cockpit** > **2. Install or update, cable and dongle**.
+   This installs the CarPlay cockpit for a cable and a wireless dongle, plus
+   the custom virtual cockpit UI.
 5. Reboot the unit from the menu. iPhone: once after installing, tap **Forget
    This Car** in its CarPlay settings and connect again.
+
+## Support
+
+DM GlenOnCars on Facebook. Run **Save logs** in the menu first and send the
+`run_logs` folder it writes. Check it before sending, because it can contain
+phone names and Bluetooth addresses. More from Glen on Cars at https://glenoncars.com.
 
 ## Documentation
 

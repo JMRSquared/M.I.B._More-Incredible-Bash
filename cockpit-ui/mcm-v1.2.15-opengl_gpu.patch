@@ -1,5 +1,5 @@
 diff --git a/player/opengl_gpu.cc b/player/opengl_gpu.cc
-index 5f167ca..3d793df 100644
+index 5f167ca..6e9a46d 100644
 --- a/player/opengl_gpu.cc
 +++ b/player/opengl_gpu.cc
 @@ -54,6 +54,22 @@ extern "C" {
@@ -60,7 +60,23 @@ index 5f167ca..3d793df 100644
      hd_step_consume();
      apply_player_priority();
  
-@@ -2882,6 +2906,32 @@ int main(int argc, char* argv[]) {
+@@ -2701,6 +2725,15 @@ int main(int argc, char* argv[]) {
+     /* The hardware decoder fills the window with the frame, so at 800x480 it
+      * is used only when the two are the same size; a 720p or 1080p stream
+      * (CLUSTERMAP_720P/1080P) keeps its margins and is placed 1:1. */
++    /* CarPlay (--no-ack) sends its own frame size, the cockpit window's, not
++     * Android Auto's: the hardware decoder set up for Android Auto's frame
++     * (1920x1080 with margins on an RS3 8V2) showed a cut-out of the
++     * 1440x454 CarPlay map, so the route was never in view. The software
++     * path takes the size from the stream. */
++    if (g_bufferedReader && g_hwDecoder) {
++        LOG("hwdecode: CarPlay stream; decoding in software at the stream's own size");
++        g_hwDecoder = false;
++    }
+     const bool hwAsked = g_hwDecoder;
+     bool hdStream = g_streamFrameWidth > 800 || g_streamFrameHeight > 480;
+     if (g_hwDecoder && !hdStream &&
+@@ -2882,6 +2915,32 @@ int main(int argc, char* argv[]) {
  #endif
  
      InitGL();
@@ -93,7 +109,7 @@ index 5f167ca..3d793df 100644
      splash_init();
      ack_connect();
  
-@@ -3031,6 +3081,7 @@ int main(int argc, char* argv[]) {
+@@ -3031,6 +3090,7 @@ int main(int argc, char* argv[]) {
                          glUniform4f(g_matrixLoc, 1.402f, 0.34414f, 0.71414f, 1.772f);
                  }
  

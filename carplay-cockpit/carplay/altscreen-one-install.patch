@@ -1,0 +1,119 @@
+diff --git a/thirdparty/mhi2_altscreen_carplay/libaltscreen111_gen2.c b/thirdparty/mhi2_altscreen_carplay/libaltscreen111_gen2.c
+index 4ff59b1..97b315a 100644
+--- a/thirdparty/mhi2_altscreen_carplay/libaltscreen111_gen2.c
++++ b/thirdparty/mhi2_altscreen_carplay/libaltscreen111_gen2.c
+@@ -2111,6 +2111,85 @@ static int flight_sensitive_key(const char *key)
+     return 0;
+ }
+ 
++static const char *flight_cfstring(CFStringRef s, char *buf, size_t cap);
++
++/*
++ * VAG AutoTech x GOC: one library for a cable and a wireless dongle.
++ * The cockpit map (screen 111) is offered only to an iPhone on the cable,
++ * after the unit has finished starting. Every other session gets the stock
++ * /info and SETUP replies, and the main-screen mirror fills the cockpit.
++ *  - A dongle (it connects as "smartBox") was offered the cockpit map in log
++ *    03-2, never opened it, and the car took its main screen back every
++ *    10 s. With the stock /info (03-3) it worked.
++ *  - An iPhone that connected 21 s and 34 s after start-up ended the session
++ *    as soon as the cockpit map started (03-4, 03-6); at 54 s it worked
++ *    (03-5). ALTSCREEN111_BOOT_HOLD_S sets the wait (default 60, 0 = none).
++ * The decision is made at the session's first SETUP, which comes before
++ * /info, and holds for that session.
++ */
++static volatile int g_plain_session;
++static volatile uint64_t g_plain_decided_ms;
++static int g_boot_hold_s = -1;
++
++static int sender_text_has(const char *text, const char *needle)
++{
++    size_t n=strlen(needle),i,j;
++    if(!text)return 0;
++    for(i=0;text[i];++i){
++        for(j=0;j<n && text[i+j];++j){
++            char c=text[i+j];
++            if(c>='A'&&c<='Z')c=(char)(c-'A'+'a');
++            if(c!=needle[j])break;
++        }
++        if(j==n)return 1;
++    }
++    return 0;
++}
++
++static void sender_string(CFDictionaryRef request, const char *key, char *buf, size_t cap)
++{
++    CFStringRef k=s_cf(key);
++    CFTypeRef v=k?p_CFDictionaryGetValue(request,k):NULL;
++    buf[0]='\0';
++    if(v && p_CFGetTypeID(v)==p_CFStringGetTypeID()){
++        const char *p=flight_cfstring((CFStringRef)v,buf,cap);
++        if(p!=buf)snprintf(buf,cap,"%s",p);
++    }
++    if(k)p_CFRelease(k);
++}
++
++static void decide_session_kind(CFDictionaryRef request)
++{
++    char model[64],name[96],os[32];
++    uint64_t up_s=monotonic_ms()/1000u;
++    const char *why=NULL;
++    if(g_boot_hold_s<0){
++        const char *e=getenv("ALTSCREEN111_BOOT_HOLD_S");
++        g_boot_hold_s=60;
++        if(e && *e){int v=atoi(e); if(v>=0 && v<=600)g_boot_hold_s=v;}
++    }
++    sender_string(request,"model",model,sizeof(model));
++    sender_string(request,"name",name,sizeof(name));
++    sender_string(request,"osBuildVersion",os,sizeof(os));
++    if(sender_text_has(name,"smartbox")) why="the sender is a wireless dongle";
++    else if(model[0] && strncmp(model,"iPhone",6)!=0) why="the sender is not an iPhone";
++    else if(up_s<(uint64_t)g_boot_hold_s) why="the unit is still starting";
++    g_plain_session=why!=NULL;
++    g_plain_decided_ms=monotonic_ms();
++    /* The model and OS build only: never the name or a device identifier. */
++    logf_u2("VAGX session: model=%s os=%s uptime=%llus -> %s%s%s",
++            model[0]?model:"<none>",os[0]?os:"<none>",(unsigned long long)up_s,
++            why?"stock CarPlay, main-screen mirror (":"cockpit map offered",
++            why?why:"",why?")":"");
++}
++
++/* /info belongs to the session whose first SETUP came just before it;
++ * before any SETUP the reply is stock. */
++static int plain_info(void)
++{
++    return !g_plain_decided_ms || g_plain_session;
++}
++
+ static const char *flight_cfstring(CFStringRef s, char *buf, size_t cap)
+ {
+     const char *p;
+@@ -2392,6 +2471,10 @@ CFDictionaryRef AirPlayCopyServerInfo(AirPlayReceiverSessionRef session, CFArray
+     }
+     base=g_real_serverinfo(session,properties,mac,outErr);
+     if(!g_enabled||!base)return base;
++    if(plain_info()){
++        logf_u2("VAGX /info: stock (no cockpit map offered)");
++        return base;
++    }
+ 
+     info=dict_clone(base);
+     if(!info)return base;
+@@ -3565,6 +3648,8 @@ static OSStatus mibr_session_setup(AirPlayReceiverSessionRef s, CFDictionaryRef
+     uint64_t cid=0;
+ 
+     log_stream_types("SETUP entry",request);
++    if(request && !get_streams(request))decide_session_kind(request);
++    if(g_plain_session)return call_stock_setup(s,request,outResponse);
+ 
+     /*
+      * Recovered IRC ordering: pass the original request to stock first.
+@@ -3635,7 +3720,7 @@ static OSStatus mibr_session_start(AirPlayReceiverSessionRef s, void *info)
+     /* mib-cluster-map: a new session starts from what the car said last. */
+     if(g2_night_mode>=0)g2_night_send=1;
+     OSStatus e=call_stock_start(s,info);
+-    if(e==K_NO_ERR && g_enabled) {
++    if(e==K_NO_ERR && g_enabled && !g_plain_session) {
+         set_active_session(s);
+         gen2_set_command_ready(1);
+     }

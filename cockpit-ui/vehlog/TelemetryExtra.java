@@ -15,9 +15,9 @@ import org.osgi.framework.ServiceReference;
  * Subscribes to DSIPowerManagement (power state + clamp signal + BEM) and
  * DSIKeyPanel (steering-wheel OK button). Three quick presses open the
  * instrument menu (OkTriple, ScrollPeek.open). With the menu open a short
- * press closes it and a long press moves it to the next cockpit view; with
- * the menu closed a long press switches the cockpit between the car's map
- * and CarPlay. Also keeps
+ * press closes it and a long press moves it to the next cockpit view. The
+ * roller switches the cockpit between the car's map and CarPlay (ScrollPeek,
+ * RollerWiggle). Also keeps
  * the view file in step with the cockpit's VIEW button (cockpitPresentation).
  * Uses java.lang.reflect.Proxy so it stays firmware-portable across MIB2 trains.
  * Java 1.2 level for J9.
@@ -201,8 +201,6 @@ final class TelemetryExtra implements InvocationHandler {
         lastToggleMs = now;
         if (ScrollPeek.isOpen()) {
             cycleView();
-        } else {
-            cycleScreen();
         }
     }
 
@@ -378,12 +376,12 @@ final class TelemetryExtra implements InvocationHandler {
         return "native";
     }
 
-    private static void cycleScreen() {
+    static void cycleScreen(String why) {
         try {
             String cur = readMode();
             String next = nextMode(cur, new File(CARPLAY_UP).exists());
             if (next.equals(cur)) {
-                VehLog.line("OK long press: screen stays " + cur + " (CarPlay not connected)");
+                VehLog.line(why + ": screen stays " + cur + " (CarPlay not connected)");
                 return;
             }
             FileOutputStream out = new FileOutputStream(MODE_TMP);
@@ -397,7 +395,7 @@ final class TelemetryExtra implements InvocationHandler {
                 f.delete();
                 new File(MODE_TMP).renameTo(f);
             }
-            VehLog.line("OK long press: screen " + cur + " -> " + next);
+            VehLog.line(why + ": screen " + cur + " -> " + next);
         } catch (Throwable t) {
             VehLog.line("screen switch failed: " + t);
         }

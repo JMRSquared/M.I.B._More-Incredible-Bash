@@ -14,7 +14,74 @@ keyValue
 
 keyValue
     value   String sys 0x00000000 0
+    label   "Disclaimer: please read before you continue"
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "___________________________________________________________________________"
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "This software changes system files on the head unit and"
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "the virtual cockpit. You install and use it at your own risk."
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "VAG AutoTech and Glen on Cars accept no liability for any damage"
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "to the car, its head unit or its instrument cluster, or for any"
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "loss of function, data or warranty that results from installing"
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "or using this software."
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "It is not made, approved or supported by Volkswagen AG or its brands."
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "___________________________________________________________________________"
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "Press Accept to agree to these terms and open the menu."
+    poll    0
+
+screen Accept VAG_AutoTech_x_GOC
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "VAG AutoTech x GOC 1.0.0"
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
     label   "CarPlay in the virtual cockpit and a custom virtual cockpit UI"
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "For support DM GlenOnCars on Facebook"
     poll    0
 
 keyValue
@@ -38,14 +105,10 @@ keyValue
     poll    0
 
 script
-    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/setup.sh"
-    label   "Set up this menu again (after a firmware update)"
-
-script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/reboot.sh"
     label   "Reboot unit"
 
-screen CarPlay_cockpit VAG_AutoTech_x_GOC
+screen CarPlay_cockpit Accept
 
 keyValue
     value   String sys 0x00000000 0
@@ -56,29 +119,26 @@ script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/carplay_status.sh"
     label   "1. Status and compatibility check"
 
+keyValue
+    value   String sys 0x00000000 0
+    label   "Roller up-down-up-down switches the cockpit between CarPlay and the car's map."
+    poll    0
+
 script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/carplay_install.sh"
-    label   "2. Install or update the cockpit map (needs reboot)"
+    label   "2. Install or update, cable and dongle (needs reboot)"
 
 script
-    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/carplay_carplay_mirror.sh"
-    label   "3. CarPlay: wired map, dongle mirror (needs reboot)"
-
-script
-    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/carplay_carplay_dongle.sh"
-    label   "4. CarPlay: dongle only, stock CarPlay (needs reboot)"
-
-script
-    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/carplay_carplay_mirror_off.sh"
-    label   "5. Turn CarPlay in the cockpit off (needs reboot)"
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/carplay_carplay_off.sh"
+    label   "3. Turn CarPlay in the cockpit off (needs reboot)"
 
 script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/carplay_savelogs.sh"
-    label   "6. Save logs to the SD card"
+    label   "4. Save logs to the SD card"
 
 script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/carplay_uninstall.sh"
-    label   "7. Uninstall and restore the original files"
+    label   "5. Uninstall and restore the original files"
 
 keyValue
     value   String sys 0x00000000 0
@@ -105,36 +165,28 @@ script
     label   "2. Cockpit map on (needs reboot)"
 
 script
-    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/carplay_carplay_off.sh"
-    label   "3. CarPlay map off (stock CarPlay for a wireless dongle)"
-
-script
-    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/carplay_carplay_on.sh"
-    label   "4. CarPlay map on (needs reboot)"
-
-script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/carplay_hw_on.sh"
-    label   "5. Hardware decoder on (reconnect the phone)"
+    label   "3. Hardware decoder on (reconnect the phone)"
 
 script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/carplay_hw_off.sh"
-    label   "6. Hardware decoder off (reconnect the phone)"
+    label   "4. Hardware decoder off (reconnect the phone)"
 
 script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/carplay_fullframe_on.sh"
-    label   "7. Sharper map on (needs reboot)"
+    label   "5. Sharper map on (needs reboot)"
 
 script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/carplay_fullframe_off.sh"
-    label   "8. Sharper map off (needs reboot)"
+    label   "6. Sharper map off (needs reboot)"
 
 script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/carplay_720p.sh"
-    label   "9. Sharpest map, 720p (needs reboot)"
+    label   "7. Sharpest map, 720p (needs reboot)"
 
 script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/carplay_1080p.sh"
-    label   "10. Sharpest map, 1080p with hardware decoder (needs reboot)"
+    label   "8. Sharpest map, 1080p with hardware decoder (needs reboot)"
 
 screen CarPlay_support CarPlay_cockpit
 
@@ -159,7 +211,7 @@ script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/carplay_hw_check.sh"
     label   "4. Hardware decoder check"
 
-screen Virtual_cockpit_UI VAG_AutoTech_x_GOC
+screen Virtual_cockpit_UI Accept
 
 keyValue
     value   String sys 0x00000000 0
@@ -188,28 +240,6 @@ keyValue
     label   "___________________________________________________________________________"
     poll    0
 
-keyValue
-    value   String sys 0x00000000 0
-    label   "Cockpit view the UI is placed for"
-    poll    0
-
-script
-    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/cockpit_ui_view_sport.sh"
-    label   "4. Sport view"
-
-script
-    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/cockpit_ui_view_classic.sh"
-    label   "5. Classic view"
-
-script
-    value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/cockpit_ui_view_large.sh"
-    label   "6. Large view"
-
-keyValue
-    value   String sys 0x00000000 0
-    label   "___________________________________________________________________________"
-    poll    0
-
 script
     value   sys 1 0x0100 "/net/mmx/fs/sda0/esd/scripts/reboot.sh"
     label   "Reboot unit"
@@ -223,12 +253,7 @@ keyValue
 
 keyValue
     value   String sys 0x00000000 0
-    label   "Add or remove one page of the cockpit menu. No reboot needed."
-    poll    0
-
-keyValue
-    value   String sys 0x00000000 0
-    label   "A removed page still shows on the overview."
+    label   "Add or remove one page of the cockpit menu."
     poll    0
 
 script

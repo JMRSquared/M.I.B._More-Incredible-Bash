@@ -79,8 +79,14 @@ if train_supported; then
     echo "Installing: the Android Auto map on the cluster"
     sh "$PKG/enable_hook.sh"
     RC=$?
+    # The CarPlay picture reaches the cockpit through the cockpit screens
+    # (cluster_screen.sh and the UI's stream-player).
+    CP_MODE=`sed -n 's/^CLUSTERMAP_CARPLAY=\([01a-z]*\)[ 	]*$/\1/p' "$PKG/gal_dualscreen.conf" 2>/dev/null | tail -1`
+    [ $RC -eq 0 ] && cockpit_ui_refresh
     echo
     if [ $RC -eq 0 ]; then
+        [ "$CP_MODE" = 0 ] || echo "CarPlay: an iPhone on the cable gets the cockpit map; a wireless dongle is mirrored on the cockpit."
+        [ "$CP_MODE" = 0 ] || echo "Plug the cable in after the unit has started; during start-up the cockpit shows the mirror."
         echo "CLUSTERMAP_INSTALL_OK"
     else
         echo "CLUSTERMAP_INSTALL_FAILED (code $RC). Read the messages above."

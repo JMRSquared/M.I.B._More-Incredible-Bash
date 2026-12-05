@@ -18,12 +18,14 @@
 # wireless dongle never opens it, so after MIRROR_GRACE seconds of main-screen
 # video without a cockpit stream the mirror of the main screen is shown
 # (port 19823, mibr-carplay110.state; libcarplay_hybrid.so serves both).
-# Once a session has opened the cockpit stream it is never mirrored.
+# Once a session has opened the cockpit stream it is never mirrored; the
+# session ends when neither stream runs, so a dongle that connects after the
+# cable is unplugged (same dio_manager) gets the mirror again.
 # With the older mirror-only library the mirror itself uses port 19820.
 #
-# The screen is named in /tmp/clustermap_mode. VEHLOG.jar changes it on a long
-# press of the steering wheel OK button: native <-> carplay (only while CarPlay
-# is connected). When CarPlay connects, the screen switches to it; when it
+# The screen is named in /tmp/clustermap_mode. VEHLOG.jar changes it when the
+# steering-wheel roller turns one tick up-down-up-down: native <-> carplay
+# (only while CarPlay is connected). When CarPlay connects, the screen switches to it; when it
 # disconnects, back to the car's map.
 #
 # Started once per boot from lsd.sh (line marked #MIB_CLUSTER_SCREEN).
@@ -93,7 +95,13 @@ pick_carplay_source() {
     if [ "$o" != "$SESSION_OWNER" ]; then
         SESSION_OWNER=$o; SESSION_WIRED=0; MIRROR_SINCE=
     fi
-    if [ "`cat "$STATE" 2>/dev/null`" = streaming ]; then
+    MAP_ST=`cat "$STATE" 2>/dev/null`
+    MIR_ST=`cat "$MIRROR_STATE" 2>/dev/null`
+    if [ $SESSION_WIRED -eq 1 ] && [ "$MAP_ST" != streaming ] && [ "$MIR_ST" != streaming ]; then
+        SESSION_WIRED=0; MIRROR_SINCE=
+        log "CarPlay picture stopped: the next connection may be cable or dongle"
+    fi
+    if [ "$MAP_ST" = streaming ]; then
         if [ $SESSION_WIRED -eq 0 ] && [ -r "$MIRROR_STATE" ]; then
             log "cockpit stream opened by the iPhone: showing the CarPlay cockpit map"
         fi
@@ -102,7 +110,7 @@ pick_carplay_source() {
         return
     fi
     [ $SESSION_WIRED -eq 1 ] && return
-    if [ "`cat "$MIRROR_STATE" 2>/dev/null`" = streaming ]; then
+    if [ "$MIR_ST" = streaming ]; then
         [ -n "$MIRROR_SINCE" ] || MIRROR_SINCE=`now_s`
         if [ `expr \`now_s\` - $MIRROR_SINCE` -ge $MIRROR_GRACE ]; then
             CP_SOURCE=$MIRROR_SOURCE

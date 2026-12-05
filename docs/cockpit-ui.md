@@ -69,5 +69,5 @@ The ethanol mix settings are in the same file:
 in each view (`large_rect`, `sport_rect`, `classic_rect`) and how the CarPlay
 picture is fitted (`mirror_layout`). The values are measured on an Audi RS3
 8V2. The cockpit reports when the VIEW button changes to or from the large
-map. It cannot tell sport from classic, so pick the small view in
-**Virtual_cockpit_UI**.
+map. It cannot tell sport from classic, so hold OK while the menu shows until it
+sits in the free area of your view.

@@ -32,7 +32,8 @@ import org.osgi.framework.ServiceReference;
  * quick presses of the steering-wheel OK button open the menu on the page
  * last seen (TelemetryExtra calls open()). While it is open each roller step
  * moves one page in its direction; while it is shut the roller zooms the map
- * as the car normally does. The menu stays open until a short press of OK
+ * as the car normally does, and single ticks up-down-up-down (RollerWiggle)
+ * switch the cockpit between the car's map and CarPlay. The menu stays open until a short press of OK
  * (TelemetryExtra calls close()): a timer closed it while the driver was
  * still reading.
  *
@@ -68,6 +69,7 @@ final class ScrollPeek implements InvocationHandler {
     private static boolean menuOpen;
     private static int closes;
     private static int opens;
+    private static final RollerWiggle wiggle = new RollerWiggle();
     private static final java.util.Hashtable callsSeen = new java.util.Hashtable();
     private static int callsLogged;
     private static int calls;
@@ -271,11 +273,15 @@ final class ScrollPeek implements InvocationHandler {
                 menuOpen = false;
                 writePeek();
             }
+        }
+        if (!menuOk || !menuOpen) {
+            // Up-down-up-down switches the cockpit between the car's map and CarPlay.
+            if (wiggle.roll(n, now)) {
+                TelemetryExtra.cycleScreen("roller up-down-up-down");
+            }
             return false;
         }
-        if (!menuOpen) {
-            return false;
-        }
+        wiggle.reset();
         // Steps in SETTLE_MS after OK opened the menu are roller jitter from
         // the presses; after that each step moves one page.
         if (now - openedMs >= SETTLE_MS && n != 0) {
